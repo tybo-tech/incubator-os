@@ -280,36 +280,47 @@ SELECT 'no probe rows left behind',
 -- Note: some companies legitimately have no registration number (Sprint
 -- 007/009 test fixtures), so an absolute "every company has one" assertion
 -- would report a false failure. The delta is the honest check.
+--
+-- COALESCE(..., 0) on the baseline subqueries: if the baseline row is missing
+-- (the migration never ran, or the table was reset) the subquery returns
+-- NULL and `x <= NULL` evaluates to NULL, which would render as a FAIL with
+-- no detail. Coalescing keeps the report readable; the separate "migration
+-- baseline recorded" check is what actually reports the missing baseline.
 
 INSERT INTO `__verify_results` (check_name, result, detail)
 SELECT 'companies_without_name not increased',
        CASE WHEN (SELECT COUNT(*) FROM `companies` WHERE name IS NULL OR TRIM(name) = '')
-                 <= (SELECT companies_without_name FROM `company_profile_migration_audit`
-                      WHERE migration_key = 'company-profile-360')
+                 <= COALESCE((SELECT companies_without_name FROM `company_profile_migration_audit`
+                               WHERE migration_key = 'company-profile-360'), 0)
             THEN 'PASS' ELSE 'FAIL' END,
        CONCAT('now=', (SELECT COUNT(*) FROM `companies` WHERE name IS NULL OR TRIM(name) = ''),
-              ' baseline=', (SELECT companies_without_name FROM `company_profile_migration_audit`
-                               WHERE migration_key = 'company-profile-360'));
+              ' baseline=', COALESCE((SELECT companies_without_name FROM `company_profile_migration_audit`
+                                       WHERE migration_key = 'company-profile-360'), -1));
 
 INSERT INTO `__verify_results` (check_name, result, detail)
 SELECT 'companies_without_registration_no not increased',
        CASE WHEN (SELECT COUNT(*) FROM `companies` WHERE registration_no IS NULL OR TRIM(registration_no) = '')
-                 <= (SELECT companies_without_registration_no FROM `company_profile_migration_audit`
-                      WHERE migration_key = 'company-profile-360')
+                 <= COALESCE((SELECT companies_without_registration_no FROM `company_profile_migration_audit`
+                               WHERE migration_key = 'company-profile-360'), 0)
             THEN 'PASS' ELSE 'FAIL' END,
        CONCAT('now=', (SELECT COUNT(*) FROM `companies` WHERE registration_no IS NULL OR TRIM(registration_no) = ''),
-              ' baseline=', (SELECT companies_without_registration_no FROM `company_profile_migration_audit`
-                               WHERE migration_key = 'company-profile-360'));
+              ' baseline=', COALESCE((SELECT companies_without_registration_no FROM `company_profile_migration_audit`
+                                       WHERE migration_key = 'company-profile-360'), -1));
 
+-- DATA-QUALITY GUARD, not a migration invariant. The migration never writes
+-- `description`, so this cannot prove anything about the migration. It
+-- catches a profile edit that emptied a description, which is worth noticing
+-- but is the coach's business, not a migration failure. A coach legitimately
+-- clearing a description later will trip this, so it is reported as a guard.
 INSERT INTO `__verify_results` (check_name, result, detail)
-SELECT 'companies_with_description not decreased',
+SELECT 'data-quality guard: descriptions not lost',
        CASE WHEN (SELECT COUNT(*) FROM `companies` WHERE description IS NOT NULL AND TRIM(description) <> '')
-                 >= (SELECT companies_with_description FROM `company_profile_migration_audit`
-                      WHERE migration_key = 'company-profile-360')
+                 >= COALESCE((SELECT companies_with_description FROM `company_profile_migration_audit`
+                               WHERE migration_key = 'company-profile-360'), 0)
             THEN 'PASS' ELSE 'FAIL' END,
        CONCAT('now=', (SELECT COUNT(*) FROM `companies` WHERE description IS NOT NULL AND TRIM(description) <> ''),
-              ' baseline=', (SELECT companies_with_description FROM `company_profile_migration_audit`
-                               WHERE migration_key = 'company-profile-360'));
+              ' baseline=', COALESCE((SELECT companies_with_description FROM `company_profile_migration_audit`
+                                       WHERE migration_key = 'company-profile-360'), -1));
 
 -- Every existing industry_id still resolves to a live industry row.
 INSERT INTO `__verify_results` (check_name, result, detail)

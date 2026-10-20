@@ -278,7 +278,9 @@ Build the storage the profile needs, without changing any existing behaviour.
 
 - [x] Migration applies cleanly on the local Docker database **twice**, with no error on the second run.
     — Applied 3× consecutively from a clean pre-migration state (exit 0 each time), after first
-    executing the documented rollback to prove it works.
+    executing the documented rollback to prove it works. Also proven: a re-run still succeeds **after
+    a coach has legitimately saved a `target_market`**, because the "no auto-copy" assertion is
+    scoped to the first application only.
 - [x] `DESCRIBE companies` shows `description` as `text`, plus the four new columns. — Verified:
     `description` `text`, `buyer_type` `enum('b2b','b2c','both','unknown')` NOT NULL, `target_market`
     `text`, `website` `varchar(255)`, `founded_year` `smallint`.
@@ -286,12 +288,13 @@ Build the storage the profile needs, without changing any existing behaviour.
 - [x] The migration does **not** attempt to re-add `fk_companies_industry`; the verify script confirms
     exactly one industry FK exists. — The migration *asserts* it: if the FK is absent the run aborts on
     a deliberately invalid table reference rather than passing silently. Verify reports `found = 1`.
-- [x] The D7 backfill reports how many `target_market` values were copied and **never overwrites** a
-    non-empty column.
-    — **Superseded after review:** D7 no longer copies. The migration reports **1 candidate**
-    (company 3) and copies **none**, and asserts that it wrote no `target_market`. The candidate is
-    flagged `name_mentioned = 0`, because the legacy node never mentions "Amatshana Holdings" — it
-    describes a different business. The coach confirms the value in Phase 3.
+- [x] The D7 backfill **reports candidates and writes none**, and **never overwrites** a non-empty
+    column.
+    — The migration reports **1 candidate** (company 3) and copies **none**, and asserts on the
+    **first application** that it wrote no `target_market` (the assertion is skipped on a re-run,
+    because a coach may legitimately have saved one since). The candidate is flagged
+    `name_mentioned = 0`, because the legacy node never mentions "Amatshana Holdings" — it describes a
+    different business. The coach confirms the value in Phase 3.
 - [x] Run order **#29** is recorded in `api-incubator-os/migrations/README.md`.
 - [x] Company count is unchanged and every existing `industry_id` still resolves. — 140 companies
     and 2623 nodes at migration time; `orphan_industry_ids = 0`. **The row counts are reported, not

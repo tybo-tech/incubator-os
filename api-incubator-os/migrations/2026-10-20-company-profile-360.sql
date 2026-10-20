@@ -78,7 +78,10 @@
 --
 -- Safe to re-run: every DDL statement is information_schema-guarded or uses
 -- CREATE TABLE IF NOT EXISTS. The migration writes no data that a re-run
--- could double-apply.
+-- could double-apply. The "target_market was written" assertion is scoped to
+-- the FIRST application only (it is skipped on a re-run, because a coach may
+-- legitimately have saved a target market since), so a re-run after Phase 3
+-- still succeeds.
 --
 -- Run locally:
 --   Get-Content api-incubator-os/migrations/2026-10-20-company-profile-360.sql -Raw | podman exec -i incubator-os-mysql-container mysql -u docker -pdocker incubator_os
@@ -134,13 +137,70 @@ CREATE TABLE IF NOT EXISTS `company_profile_migration_audit` (
   `nodes_total` INT NOT NULL DEFAULT 0 COMMENT 'nodes rows when the migration ran (informational)',
   `companies_without_name` INT NOT NULL DEFAULT 0 COMMENT 'companies with a NULL/empty name - DELTA guard',
   `companies_without_registration_no` INT NOT NULL DEFAULT 0 COMMENT 'companies with a NULL/empty registration_no - DELTA guard',
-  `companies_with_description` INT NOT NULL DEFAULT 0 COMMENT 'companies with a non-empty description - DELTA guard',
-  `companies_with_target_market` INT NOT NULL DEFAULT 0 COMMENT 'companies with a non-empty target_market when the migration ran (must be 0)',
+  `companies_with_description` INT NOT NULL DEFAULT 0 COMMENT 'companies with a non-empty description - data-quality guard',
+  `companies_with_target_market` INT NOT NULL DEFAULT 0 COMMENT 'companies with a non-empty target_market when the migration ran',
   `d7_candidates_reported` INT NOT NULL DEFAULT 0 COMMENT 'D7 candidate suggestions reported (read-only; nothing was copied)',
   `captured_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_cpma_migration_key` (`migration_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 0.1a UPGRADE PATH for the pre-review revision of this migration, which
+--       created this table with a different column set. CREATE TABLE IF NOT
+--       EXISTS does NOT add columns to an existing table, so an install that
+--       already applied the earlier revision would fail at the baseline
+--       INSERT with error 1054 (unknown column). These guarded ALTERs close
+--       that gap, and the superseded column is dropped.
+--       The earlier revision was never pushed and was rolled back locally, so
+--       this path exists for completeness, not because it is expected to be
+--       used. Rolling back first is still the recommended route (see the
+--       migrations README).
+
+SET @has_cwd := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'company_profile_migration_audit'
+    AND COLUMN_NAME = 'companies_with_description'
+);
+SET @sql := IF(@has_cwd = 0,
+  'ALTER TABLE `company_profile_migration_audit` ADD COLUMN `companies_with_description` INT NOT NULL DEFAULT 0 COMMENT ''companies with a non-empty description - data-quality guard''',
+  'SELECT ''audit.companies_with_description already exists'' AS note');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+SET @has_cwtm := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'company_profile_migration_audit'
+    AND COLUMN_NAME = 'companies_with_target_market'
+);
+SET @sql := IF(@has_cwtm = 0,
+  'ALTER TABLE `company_profile_migration_audit` ADD COLUMN `companies_with_target_market` INT NOT NULL DEFAULT 0 COMMENT ''companies with a non-empty target_market when the migration ran''',
+  'SELECT ''audit.companies_with_target_market already exists'' AS note');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+SET @has_d7cr := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'company_profile_migration_audit'
+    AND COLUMN_NAME = 'd7_candidates_reported'
+);
+SET @sql := IF(@has_d7cr = 0,
+  'ALTER TABLE `company_profile_migration_audit` ADD COLUMN `d7_candidates_reported` INT NOT NULL DEFAULT 0 COMMENT ''D7 candidate suggestions reported (read-only; nothing was copied)''',
+  'SELECT ''audit.d7_candidates_reported already exists'' AS note');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+-- The pre-review revision used `d7_target_market_copied` for a figure that is
+-- no longer produced (nothing is copied any more). Drop it if it is there.
+SET @has_old_d7 := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'company_profile_migration_audit'
+    AND COLUMN_NAME = 'd7_target_market_copied'
+);
+SET @sql := IF(@has_old_d7 = 1,
+  'ALTER TABLE `company_profile_migration_audit` DROP COLUMN `d7_target_market_copied`',
+  'SELECT ''no superseded d7_target_market_copied column'' AS note');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 -- 0.2 The baseline INSERT is deliberately NOT here: it reads `target_market`,
 --     which does not exist until section 2. It runs at the end of section 2,
@@ -151,7 +211,6 @@ CREATE TABLE IF NOT EXISTS `company_profile_migration_audit` (
 SELECT '=== company-profile-360 baseline ===' AS section;
 SELECT COUNT(*) AS companies_before FROM `companies`;
 SELECT COUNT(*) AS nodes_before FROM `nodes`;
-
 -- --------------------------------------------------------
 -- 1. companies.description - varchar(255) -> TEXT
 -- --------------------------------------------------------
@@ -246,6 +305,12 @@ SELECT 'company-profile-360',
        (SELECT COUNT(*) FROM `companies` WHERE registration_no IS NULL OR TRIM(registration_no) = ''),
        (SELECT COUNT(*) FROM `companies` WHERE description IS NOT NULL AND TRIM(description) <> ''),
        (SELECT COUNT(*) FROM `companies` WHERE target_market IS NOT NULL AND TRIM(target_market) <> '');
+
+-- 1 on the FIRST application, 0 on every re-run (the row already exists).
+-- This is what tells the section 6.2 assertion whether it is looking at a
+-- first application or a re-run.
+SET @baseline_inserted := ROW_COUNT();
+SELECT @baseline_inserted AS baseline_row_inserted_first_application_only;
 
 SELECT migration_key, companies_total, nodes_total,
        companies_without_name, companies_without_registration_no,
@@ -349,15 +414,24 @@ UPDATE `companies`
  WHERE `buyer_type` IS NULL OR `buyer_type` = '';
 SELECT ROW_COUNT() AS buyer_type_defaulted;
 
--- 6.2 ASSERT the migration wrote no target_market. The column is new and
---     empty, and nothing in this migration may populate it. If a row already
---     has a value here, something else wrote it and the run must stop.
+-- 6.2 ASSERT the migration wrote no target_market - ON THE FIRST APPLICATION.
+--     The column is new and empty, and nothing in this migration may populate
+--     it. If a row already has a value here on the FIRST application,
+--     something else wrote it and the run must stop.
+--
+--     On a RE-RUN this assertion is skipped. A re-run happens after the
+--     migration has already been applied, by which time a coach may legitimately
+--     have saved a target market through the Profile UI (Phase 3). Asserting
+--     "target_market is empty" unconditionally would abort every subsequent
+--     re-run and would contradict the "safe to re-run" contract. The one-time
+--     guarantee is what matters, and the first application is the only moment
+--     at which it can be checked.
 SET @tm_written := (
   SELECT COUNT(*) FROM `companies`
    WHERE target_market IS NOT NULL AND TRIM(target_market) <> ''
 );
-SET @sql := IF(@tm_written = 0,
-  'SELECT ''companies.target_market untouched by migration: PASS'' AS assert_no_target_market',
+SET @sql := IF(@baseline_inserted = 0 OR @tm_written = 0,
+  'SELECT ''companies.target_market untouched on first application: PASS'' AS assert_no_target_market',
   'SELECT * FROM `__ASSERT_FAILED__target_market_was_written__`');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
