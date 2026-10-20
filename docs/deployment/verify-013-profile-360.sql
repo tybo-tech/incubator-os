@@ -21,9 +21,16 @@
 --   Get-Content docs/deployment/verify-013-profile-360.sql -Raw | podman exec -i incubator-os-mysql-container mysql -u docker -pdocker incubator_os
 --   if ($LASTEXITCODE -ne 0) { throw "verify-013-profile-360 FAILED" }
 --
+-- SCOPE: this is a POST-MIGRATION VERIFICATION, designed to be run in the
+-- deployment window immediately after #29 is applied. It is safe to run later
+-- too, but two checks track data that normal operation legitimately changes
+-- (a company created without a registration number; a coach clearing a
+-- description) and are therefore reported as INFO rather than gated. The
+-- migration writes only `buyer_type`, so it cannot be the cause of either.
+--
 -- Production (phpMyAdmin): run the same file. Read the last line:
---   VERIFY-013-RESULT: PASS   -> all checks passed
---   (an error instead of that line means at least one check failed)
+--   VERIFY-013-RESULT: PASS   -> all gated checks passed
+--   (an error instead of that line means at least one gated check failed)
 --
 -- ENCODING: this file is UTF-8 WITHOUT a BOM and uses ASCII-only comments, so
 -- it imports cleanly through phpMyAdmin and any tool that reads the first
@@ -273,13 +280,20 @@ SELECT 'no probe rows left behind',
 -- --------------------------------------------------------
 -- 5. Identity data - DELTA checks against the recorded baseline
 -- --------------------------------------------------------
--- These are the checks that must stay green in a live system. The migration
--- cannot blank a name or a registration number, so the counts must not have
--- INCREASED.
+-- SCOPE: this script is a POST-MIGRATION VERIFICATION. It is designed to be
+-- run in the deployment window, immediately after #29 is applied. It stays
+-- safe to run later, but two of the checks below track data that NORMAL
+-- OPERATION legitimately changes, so they are reported as INFO rather than
+-- gated:
 --
--- Note: some companies legitimately have no registration number (Sprint
--- 007/009 test fixtures), so an absolute "every company has one" assertion
--- would report a false failure. The delta is the honest check.
+--   * `registration_no` is nullable, and companies may be created without one.
+--   * a coach may clear a `description` from the Profile tab.
+--
+-- Neither can be attributed to the migration, which writes only `buyer_type`.
+-- The checks that CAN only change through corruption stay gated:
+-- `companies_without_name` (name is NOT NULL in the schema, so a company
+-- cannot be created without one), the orphan checks, the schema checks, and
+-- the baseline checks.
 --
 -- COALESCE(..., 0) on the baseline subqueries: if the baseline row is missing
 -- (the migration never ran, or the table was reset) the subquery returns
@@ -288,7 +302,7 @@ SELECT 'no probe rows left behind',
 -- baseline recorded" check is what actually reports the missing baseline.
 
 INSERT INTO `__verify_results` (check_name, result, detail)
-SELECT 'companies_without_name not increased',
+SELECT 'companies_without_name not increased (gated)',
        CASE WHEN (SELECT COUNT(*) FROM `companies` WHERE name IS NULL OR TRIM(name) = '')
                  <= COALESCE((SELECT companies_without_name FROM `company_profile_migration_audit`
                                WHERE migration_key = 'company-profile-360'), 0)
@@ -297,27 +311,23 @@ SELECT 'companies_without_name not increased',
               ' baseline=', COALESCE((SELECT companies_without_name FROM `company_profile_migration_audit`
                                        WHERE migration_key = 'company-profile-360'), -1));
 
+-- INFO: `registration_no` is nullable and a company may legitimately be
+-- created without one, so this is a migration-window observation, not an
+-- ongoing gate. The migration does not write registration_no.
 INSERT INTO `__verify_results` (check_name, result, detail)
-SELECT 'companies_without_registration_no not increased',
-       CASE WHEN (SELECT COUNT(*) FROM `companies` WHERE registration_no IS NULL OR TRIM(registration_no) = '')
-                 <= COALESCE((SELECT companies_without_registration_no FROM `company_profile_migration_audit`
-                               WHERE migration_key = 'company-profile-360'), 0)
-            THEN 'PASS' ELSE 'FAIL' END,
+SELECT 'companies_without_registration_no (informational)',
+       'INFO',
        CONCAT('now=', (SELECT COUNT(*) FROM `companies` WHERE registration_no IS NULL OR TRIM(registration_no) = ''),
               ' baseline=', COALESCE((SELECT companies_without_registration_no FROM `company_profile_migration_audit`
-                                       WHERE migration_key = 'company-profile-360'), -1));
+                                       WHERE migration_key = 'company-profile-360'), -1),
+              ' note=registration_no is nullable; a new company may legitimately lack one');
 
--- DATA-QUALITY GUARD, not a migration invariant. The migration never writes
--- `description`, so this cannot prove anything about the migration. It
--- catches a profile edit that emptied a description, which is worth noticing
--- but is the coach's business, not a migration failure. A coach legitimately
--- clearing a description later will trip this, so it is reported as a guard.
+-- INFO: a coach may clear a description from the Profile tab, and the
+-- migration never writes description, so this is a data-quality observation
+-- rather than a migration invariant.
 INSERT INTO `__verify_results` (check_name, result, detail)
-SELECT 'data-quality guard: descriptions not lost',
-       CASE WHEN (SELECT COUNT(*) FROM `companies` WHERE description IS NOT NULL AND TRIM(description) <> '')
-                 >= COALESCE((SELECT companies_with_description FROM `company_profile_migration_audit`
-                               WHERE migration_key = 'company-profile-360'), 0)
-            THEN 'PASS' ELSE 'FAIL' END,
+SELECT 'descriptions still present (informational data-quality guard)',
+       'INFO',
        CONCAT('now=', (SELECT COUNT(*) FROM `companies` WHERE description IS NOT NULL AND TRIM(description) <> ''),
               ' baseline=', COALESCE((SELECT companies_with_description FROM `company_profile_migration_audit`
                                        WHERE migration_key = 'company-profile-360'), -1));

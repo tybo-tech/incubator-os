@@ -419,20 +419,41 @@ SELECT ROW_COUNT() AS buyer_type_defaulted;
 --     it. If a row already has a value here on the FIRST application,
 --     something else wrote it and the run must stop.
 --
---     On a RE-RUN this assertion is skipped. A re-run happens after the
---     migration has already been applied, by which time a coach may legitimately
---     have saved a target market through the Profile UI (Phase 3). Asserting
---     "target_market is empty" unconditionally would abort every subsequent
---     re-run and would contradict the "safe to re-run" contract. The one-time
---     guarantee is what matters, and the first application is the only moment
---     at which it can be checked.
+--     On a RE-RUN this assertion is skipped, and it says so. A re-run happens
+--     after the migration has already been applied, by which time a coach may
+--     legitimately have saved a target market through the Profile UI (Phase 3).
+--     Asserting "target_market is empty" unconditionally would abort every
+--     subsequent re-run and would contradict the "safe to re-run" contract.
+--     The one-time guarantee is what matters, and the first application is the
+--     only moment at which it can be checked.
+--
+--     On a re-run where target_market IS set, the migration prints a WARNING
+--     naming the affected companies instead of a bare PASS. That is the case
+--     an install upgraded from the PRE-REVIEW revision of this migration lands
+--     in: the old revision auto-copied a value, and a bare PASS would hide
+--     that. The guarded ALTERs in section 0.1a fix the column set but cannot
+--     detect or repair a wrong value, so the warning is the actionable part.
 SET @tm_written := (
   SELECT COUNT(*) FROM `companies`
    WHERE target_market IS NOT NULL AND TRIM(target_market) <> ''
 );
-SET @sql := IF(@baseline_inserted = 0 OR @tm_written = 0,
-  'SELECT ''companies.target_market untouched on first application: PASS'' AS assert_no_target_market',
-  'SELECT * FROM `__ASSERT_FAILED__target_market_was_written__`');
+SET @tm_companies := (
+  SELECT GROUP_CONCAT(CONCAT(id, ':', name) ORDER BY id SEPARATOR ', ')
+    FROM (SELECT id, name FROM `companies`
+           WHERE target_market IS NOT NULL AND TRIM(target_market) <> ''
+           ORDER BY id LIMIT 10) x
+);
+SET @sql := IF(
+  @baseline_inserted = 1,
+  IF(@tm_written = 0,
+    'SELECT ''first application: companies.target_market untouched by migration: PASS'' AS assert_no_target_market',
+    'SELECT * FROM `__ASSERT_FAILED__target_market_was_written__`'),
+  IF(@tm_written = 0,
+    'SELECT ''re-run: the first application already asserted that target_market was untouched'' AS assert_no_target_market',
+    CONCAT('SELECT ''WARNING (re-run): target_market is set on ', @tm_companies,
+           '. The first application already asserted it was untouched. If this install was upgraded from the pre-review revision of #29, that value may be the withdrawn GreenCart demo fact: roll back and re-apply, or clear it after review.''')
+  )
+);
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 -- 6.3 D7 - REPORT candidates only. Nothing is copied.
