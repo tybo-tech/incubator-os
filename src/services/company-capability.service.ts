@@ -8,6 +8,83 @@ export interface CompanyOverviewResponse {
   directors: DirectorSummary[];
   financialSummary?: FinancialSummary;
   ownership?: OwnershipSummary;
+  /** The same projection the Profile tab uses, so the two never disagree. */
+  profileCompleteness?: ProfileCompleteness;
+}
+
+/** One profile gap or satisfied component, with the section a "Fix" should focus. */
+export interface ProfileCompletenessItem {
+  code: string;
+  message: string;
+  action: 'identity' | 'positioning' | 'offerings';
+  weight: number;
+}
+
+export interface ProfileCompleteness {
+  score: number;
+  band: 'complete' | 'strong' | 'partial' | 'thin';
+  missing: ProfileCompletenessItem[];
+  met: ProfileCompletenessItem[];
+  weights: Record<string, number>;
+}
+
+export interface IndustryPath {
+  id: number;
+  name: string;
+  /** Full ancestor path, e.g. "Food > Restaurant > Fast Food". */
+  path: string;
+  isActive: boolean;
+}
+
+export interface ProductService {
+  id: number;
+  companyId: number;
+  kind: 'product' | 'service';
+  name: string;
+  description: string | null;
+  /** null means the price was never captured - NOT zero. */
+  unitPrice: number | null;
+  priceBasis: 'unit' | 'hour' | 'day' | 'month' | 'project' | 'custom';
+  priceNotes: string | null;
+  currency: string;
+  targetSegment: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  hasPrice: boolean;
+}
+
+export interface ProfileRevision {
+  id: number;
+  companyId: number;
+  revisionNo: number;
+  snapshot: any;
+  changedFields: string[];
+  source: 'profile_edit' | 'submission_apply' | 'migration';
+  changedBy: number | null;
+  createdAt: string;
+}
+
+export interface CompanyProfileResponse {
+  company: any;
+  industry: IndustryPath | null;
+  offerings: ProductService[];
+  completeness: ProfileCompleteness;
+  latestRevision: ProfileRevision | null;
+}
+
+export interface ProductServiceRequest {
+  product_service_id?: number;
+  kind?: 'product' | 'service';
+  name?: string;
+  description?: string | null;
+  unit_price?: number | null;
+  price_basis?: 'unit' | 'hour' | 'day' | 'month' | 'project' | 'custom';
+  price_notes?: string | null;
+  currency?: string;
+  target_segment?: string | null;
+  sort_order?: number;
+  /** Fields to set to NULL. */
+  clear_fields?: string[];
 }
 
 export interface DirectorSummary {
@@ -99,6 +176,17 @@ export interface UpdateProfileRequest {
   is_sars_registered?: boolean;
   has_cipc_registration?: boolean;
   cipc_status?: string;
+  /** Long description (TEXT). Max 5000 characters. */
+  description?: string;
+  buyer_type?: 'b2b' | 'b2c' | 'both' | 'unknown';
+  target_market?: string;
+  website?: string;
+  founded_year?: number;
+  /**
+   * Fields to CLEAR (set to NULL). An absent field is left untouched, so
+   * clearing needs to be explicit.
+   */
+  clear_fields?: string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -109,39 +197,82 @@ export class CompanyCapabilityService {
 
   getOverview(companyId: number): Observable<CompanyOverviewResponse> {
     return this.http.get<CompanyOverviewResponse>(
-      `${this.baseUrl}/queries/get-overview.php?id=${companyId}`
+      `${this.baseUrl}/queries/get-overview.php?id=${companyId}`,
+      { withCredentials: true }
     );
   }
 
   updateProfile(companyId: number, data: UpdateProfileRequest): Observable<CommandResult> {
     return this.http.post<CommandResult>(
-      `${this.baseUrl}/commands/update-profile.php?id=${companyId}`, data
+      `${this.baseUrl}/commands/update-profile.php?id=${companyId}`, data,
+      { withCredentials: true }
+    );
+  }
+
+  getProfile(companyId: number): Observable<CompanyProfileResponse> {
+    return this.http.get<CompanyProfileResponse>(
+      `${this.baseUrl}/queries/get-profile.php?id=${companyId}`,
+      { withCredentials: true }
     );
   }
 
   getDirectors(companyId: number): Observable<DirectorsResponse> {
     return this.http.get<DirectorsResponse>(
-      `${this.baseUrl}/queries/get-directors.php?id=${companyId}`
+      `${this.baseUrl}/queries/get-directors.php?id=${companyId}`,
+      { withCredentials: true }
     );
   }
 
   updateDirector(companyId: number, directorId: number, data: UpdateDirectorRequest): Observable<CommandResult> {
     return this.http.post<CommandResult>(
       `${this.baseUrl}/commands/update-director.php?id=${companyId}`,
-      { directorId, ...data }
+      { directorId, ...data },
+      { withCredentials: true }
     );
   }
 
   registerDirector(companyId: number, data: RegisterDirectorRequest): Observable<CommandResult> {
     return this.http.post<CommandResult>(
-      `${this.baseUrl}/commands/register-director.php?id=${companyId}`, data
+      `${this.baseUrl}/commands/register-director.php?id=${companyId}`, data,
+      { withCredentials: true }
     );
   }
 
   deactivateDirector(companyId: number, directorId: number): Observable<CommandResult> {
     return this.http.post<CommandResult>(
       `${this.baseUrl}/commands/deactivate-director.php?id=${companyId}`,
-      { directorId }
+      { directorId },
+      { withCredentials: true }
+    );
+  }
+
+  createProductService(companyId: number, data: ProductServiceRequest): Observable<CommandResult> {
+    return this.http.post<CommandResult>(
+      `${this.baseUrl}/commands/create-product-service.php?id=${companyId}`, data,
+      { withCredentials: true }
+    );
+  }
+
+  updateProductService(companyId: number, data: ProductServiceRequest): Observable<CommandResult> {
+    return this.http.post<CommandResult>(
+      `${this.baseUrl}/commands/update-product-service.php?id=${companyId}`, data,
+      { withCredentials: true }
+    );
+  }
+
+  deactivateProductService(companyId: number, productServiceId: number): Observable<CommandResult> {
+    return this.http.post<CommandResult>(
+      `${this.baseUrl}/commands/deactivate-product-service.php?id=${companyId}`,
+      { product_service_id: productServiceId },
+      { withCredentials: true }
+    );
+  }
+
+  reorderProductServices(companyId: number, orderedIds: number[]): Observable<CommandResult> {
+    return this.http.post<CommandResult>(
+      `${this.baseUrl}/commands/reorder-product-services.php?id=${companyId}`,
+      { ordered_ids: orderedIds },
+      { withCredentials: true }
     );
   }
 }

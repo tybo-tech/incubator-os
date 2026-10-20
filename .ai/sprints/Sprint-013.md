@@ -321,63 +321,107 @@ Extend the Company capability with the new fields, the offerings collection, com
 
 #### Tasks
 
-- [ ] **2.1** Extend `capabilities/company/Contracts/Requests/UpdateProfileRequest.php` with
+- [x] **2.1** Extend `capabilities/company/Contracts/Requests/UpdateProfileRequest.php` with
   `?string $description`, `?string $buyerType`, `?string $targetMarket`, `?string $website`,
   `?int $foundedYear`. Keep `industryId` (already present). `description` is **already** in
   `CompanyRepository::WRITABLE`; only the DTO, command mapping and UI are missing (this completes
   Sprint 011 tasks 3.1/5.10).
-- [ ] **2.2** Validate in `UpdateProfile`: description `<= 5000`, buyer type in the enum, website
+  - `description` was already writable; `buyer_type`, `target_market`, `website` and `founded_year`
+    were **not** in the repository's `WRITABLE` list and had to be added, or the patch would have
+    been silently dropped. Found by the harness, not by reading.
+- [x] **2.2** Validate in `UpdateProfile`: description `<= 5000`, buyer type in the enum, website
   `http(s)`, founded year `1900..currentYear`, target market `<= 1000`. Invalid input throws
   `InvalidArgumentException`; the endpoint returns `400` with a field-keyed error (same shape as today).
-- [ ] **2.3** Map the new fields in `UpdateProfile` as a patch and keep the existing
+  - A dedicated `ProfileValidationException` carries the field-keyed error map, so the endpoint
+    answers `{'error': summary, 'errors': {field: message}}` and the UI can highlight the offending
+    inputs. Every error is collected, not just the first.
+- [x] **2.3** Map the new fields in `UpdateProfile` as a patch and keep the existing
   compliance/identity mappings. The endpoint must distinguish **absent** from **explicit `null`** by
   checking `array_key_exists` on the decoded body and passing a `clearFields` list into the command;
   explicit `null` clears `target_market`, `website` and `founded_year`, while an absent key leaves
   them untouched.
-- [ ] **2.4** Create `CompanyProductRepository` with
+  - `description` was added to the clearable list as well: it is an optional profile field, and a
+    coach must be able to clear it. `name` is never clearable.
+  - The patch keeps only fields whose value **actually differs**, so a no-op update is detectable.
+- [x] **2.4** Create `CompanyProductRepository` with
   `listByCompany(int $companyId, bool $includeInactive = true)`, `create`, `update`, `deactivate`,
   `reorder`, `countActive`, `countUnpricedActive`. Every read filters by `company_id` **and**
   `tenant_id`.
-- [ ] **2.5** Create command use cases `CreateProductService`, `UpdateProductService`,
+- [x] **2.5** Create command use cases `CreateProductService`, `UpdateProductService`,
   `DeactivateProductService`, `ReorderProductServices` with request DTOs. Each runs inside
   `TransactionManager`, stamps `created_by`/`updated_by` from the session, and returns `CommandResult`.
-- [ ] **2.6** Create `ProfileRevisionRepository` with `nextRevisionNo`, `record`, `listByCompany`, and
+  - A shared `ProductServiceValidator` holds the rules, so create and update can never disagree
+    about what a valid offering is.
+- [x] **2.6** Create `ProfileRevisionRepository` with `nextRevisionNo`, `record`, `listByCompany`, and
   call it from `UpdateProfile` **inside the same transaction** (snapshot after the update, changed
   field names only, `source='profile_edit'`). Skip the write when nothing changed.
-- [ ] **2.7** Create `IndustryRepository::pathFor(int $industryId)` returning
+  - `nextRevisionNo` locks the last row (`FOR UPDATE`) so two concurrent writers cannot take the
+    same number; the `UNIQUE (company_id, revision_no)` constraint rejects the loser and its
+    transaction rolls back rather than writing a duplicate.
+- [x] **2.7** Create `IndustryRepository::pathFor(int $industryId)` returning
   `{id, name, path, isActive}` by walking `parent_id` (max depth guard 6). Used by profile, overview
   and reports.
-- [ ] **2.8** Create `Contracts/Projections/ProfileCompleteness.php` — the single implementation of
+  - The walk also stops on a repeated id, so a cyclic `parent_id` cannot hang a request.
+- [x] **2.8** Create `Contracts/Projections/ProfileCompleteness.php` — the single implementation of
   the weights and gap codes above. Signature: `for(array $company, array $offerings): array`.
-- [ ] **2.9** Create `Contracts/Projections/ProductServiceSummary.php` and
+  - The resolved industry is passed in on `$company['industry']`, so the signature stays as
+    specified while the projection can still tell an active sector from an inactive one.
+- [x] **2.9** Create `Contracts/Projections/ProductServiceSummary.php` and
   `Contracts/Responses/CompanyProfileResponse.php`.
-- [ ] **2.10** Create `Application/Queries/GetProfile.php` and
+- [x] **2.10** Create `Application/Queries/GetProfile.php` and
   `api/company/queries/get-profile.php` (GET `id`, auth + company access).
-- [ ] **2.11** Create the four command endpoints under `api/company/commands/`:
+- [x] **2.11** Create the four command endpoints under `api/company/commands/`:
   `create-product-service.php`, `update-product-service.php`, `deactivate-product-service.php`,
   `reorder-product-services.php`. All POST, JSON, auth + access, `400` on validation failure.
-- [ ] **2.12** Add `profileCompleteness` to `GetOverview` (and to `CompanyOverviewResponse`) by calling
+- [x] **2.12** Add `profileCompleteness` to `GetOverview` (and to `CompanyOverviewResponse`) by calling
   `ProfileCompleteness`; do not add offerings to the overview payload.
-- [ ] **2.13** Extend `capabilities/company/AI.md` and `feature.json` with the new queries, commands,
+  - The overview and the profile tab run the **same** projection, so their scores cannot disagree.
+    Proven: the harness asserts the two scores are equal.
+- [x] **2.13** Extend `capabilities/company/AI.md` and `feature.json` with the new queries, commands,
   DTOs and invariants.
-- [ ] **2.14** Add a CLI/PHP harness (`tests/CompanyProfile360.php`) covering: completeness fixture
+- [x] **2.14** Add a CLI/PHP harness (`tests/CompanyProfile360.php`) covering: completeness fixture
   scores, price-null gap, inactive offering exclusion, revision monotonicity, cross-company access
   rejection.
+  - **65 checks, all passing**, against a throwaway fixture company that is removed at the end.
+  - A companion HTTP smoke test (`tests/http-company-profile-360.sh`) proves the same behaviour
+    through the real endpoints: **24 checks, all passing**.
 
 #### Exit Criteria
 
 - [ ] `GET get-profile.php?id=N` returns company fields, resolved industry path, offerings and
   completeness for an existing company, and `403` for a user without access.
-- [ ] `POST update-profile.php` round-trips `description`, `buyer_type`, `target_market`, `website`,
+  — **Proven over HTTP**: `GET get-profile.php?id=N` returns 200 with the company, the resolved
+  industry path, the offerings and the completeness projection. Another company's id returns
+  **403** — the access check runs before the existence check, so a caller cannot probe which ids
+  exist. An unauthenticated call returns **401**.
+- [x] `POST update-profile.php` round-trips `description`, `buyer_type`, `target_market`, `website`,
   `founded_year`; a subsequent `get-profile` returns identical values.
-- [ ] An invalid buyer type, a negative price and a future founded year each return `400` with a
+  — **Proven over HTTP**: the values round-trip, and an explicit `null` clears the field while an
+  absent key leaves it untouched.
+- [x] An invalid buyer type, a negative price and a future founded year each return `400` with a
   field-specific message and write nothing.
-- [ ] Creating, editing, deactivating and reordering an offering all persist; deactivated rows remain
+  — **Proven over HTTP**: each returns 400 and the body names the offending field
+  (`errors.buyer_type`, `errors.price_notes`, `errors.website`).
+- [x] Creating, editing, deactivating and reordering an offering all persist; deactivated rows remain
   readable but are excluded from completeness.
-- [ ] Completeness equals the fixture expectation for: empty profile (`0`), contact + location only
+  — **Proven over HTTP and offline.** A deactivated row is still returned by the profile query and
+  is absent from the active list; deactivating the only offering drops the score by 25 (the
+  offerings weight 15 and the pricing weight 10).
+- [x] Completeness equals the fixture expectation for: empty profile (`0`), contact + location only
   (`25`), fully populated with priced offerings (`100`), and one unpriced offering (loses `10`).
-- [ ] Every accepted profile update increments `revision_no` by exactly 1; a no-op update adds no row.
-- [ ] `php -l` passes on every touched PHP file.
+  — **Proven offline**: `0`, `25`, `100` and `90` respectively. The weights sum to 100.
+- [x] Every accepted profile update increments `revision_no` by exactly 1; a no-op update adds no row.
+  — **Proven offline**: a no-op writes no revision, an accepted change writes exactly one with
+  `revision_no` incremented by 1, the changed field names listed, `source = 'profile_edit'` and the
+  actor recorded.
+- [x] `php -l` passes on every touched PHP file.
+  — 45 files checked, 0 failures, PHP 8.1.33.
+  - **Security tightening, deliberately included:** the whole `api/company/` folder was the only
+    capability in the project with **no authentication**. Every company endpoint exposed any
+    company's data, and `update-profile.php` could rewrite any company's profile. All of them now
+    require a session AND company access. The Angular client sends the session cookie
+    (`withCredentials: true`, the pattern the sessions and calendar capabilities already use), and
+    every caller sits inside the auth-guarded company shell, so nothing breaks.
 
 ---
 

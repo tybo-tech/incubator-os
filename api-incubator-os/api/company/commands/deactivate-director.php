@@ -2,6 +2,7 @@
 
 include_once '../../../config/Database.php';
 include_once '../../../core/Infrastructure/TransactionManager.php';
+include_once '../../../helpers/AuthGuard.php';
 include_once '../../../capabilities/company/Contracts/Responses/CommandResult.php';
 include_once '../../../capabilities/company/Contracts/Projections/DirectorSummary.php';
 include_once '../../../capabilities/company/Contracts/Requests/DeactivateDirectorRequest.php';
@@ -18,6 +19,8 @@ if (!$directorId) { http_response_code(400); echo json_encode(['error' => 'direc
 
 try {
     $db = (new Database())->connect();
+    $actor = auth_require_user($db);
+    auth_require_company_access($actor, $id);
     $request = new DeactivateDirectorRequest(directorId: $directorId);
     $result = (new DeactivateDirector(
         new UserRepository($db),

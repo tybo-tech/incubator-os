@@ -1,13 +1,19 @@
 {
   "name": "Company",
-  "description": "Manage company profiles, directors, and financial overview",
+  "description": "Manage company profiles, directors, product/service offerings, profile completeness, and financial overview",
   "queries": [
-    { "name": "getOverview", "returns": "CompanyOverviewResponse" }
+    { "name": "getOverview", "returns": "CompanyOverviewResponse" },
+    { "name": "getProfile", "returns": "CompanyProfileResponse" },
+    { "name": "getDirectors", "returns": "DirectorsResponse" }
   ],
   "commands": [
     { "name": "updateProfile", "input": "UpdateProfileRequest", "returns": "CommandResult" },
+    { "name": "createProductService", "input": "CreateProductServiceRequest", "returns": "CommandResult" },
+    { "name": "updateProductService", "input": "UpdateProductServiceRequest", "returns": "CommandResult" },
+    { "name": "deactivateProductService", "input": "DeactivateProductServiceRequest", "returns": "CommandResult" },
+    { "name": "reorderProductServices", "input": "ReorderProductServicesRequest", "returns": "CommandResult" },
     { "name": "registerDirector", "input": "RegisterDirectorRequest", "returns": "CommandResult" },
     { "name": "deactivateDirector", "input": "DeactivateDirectorRequest", "returns": "CommandResult" }
   ],
-  "dependsOn": ["Users", "Financial"]
+  "dependsOn": ["Users", "Financial", "Industries"]
 }

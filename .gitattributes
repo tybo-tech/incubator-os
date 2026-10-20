@@ -1,0 +1,4 @@
+# Shell scripts must keep LF endings: git's core.autocrlf=true would rewrite
+# them to CRLF on checkout, and `sh` then fails with "not found" / "syntax
+# error" on the shebang and every line.
+*.sh text eol=lf

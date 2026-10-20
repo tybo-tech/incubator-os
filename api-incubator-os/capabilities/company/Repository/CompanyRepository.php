@@ -155,7 +155,9 @@ final class CompanyRepository
         'has_cipc_registration','bbbee_valid_status','bbbee_expiry_date',
         'tax_valid_status','tax_pin_expiry_date','vat_number',
         'turnover_estimated','turnover_actual','permanent_employees','temporary_employees',
-        'locations','industry_id'
+        'locations','industry_id',
+        // Sprint 013: the Company Profile 360 positioning fields.
+        'buyer_type','target_market','website','founded_year'
     ];
 
     private function filterWritable(array $data): array
