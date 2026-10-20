@@ -226,7 +226,7 @@ Build the storage the profile needs, without changing any existing behaviour.
 
 #### Tasks
 
-- [ ] **1.1** Create `migrations/2026-10-20-company-profile-360.sql` — **run order #29** — idempotent and
+- [x] **1.1** Create `migrations/2026-10-20-company-profile-360.sql` — **run order #29** — idempotent and
   guarded:
   - widen `companies.description` from `varchar(255)` to `TEXT` (guard with `information_schema`);
   - add `buyer_type`, `target_market`, `website`, `founded_year` with safe defaults;
@@ -235,34 +235,53 @@ Build the storage the profile needs, without changing any existing behaviour.
   - create `company_profile_revisions` with `UNIQUE (company_id, revision_no)` and
     `idx_cpr_company_created`;
   - **assert** the existing `fk_companies_industry` FK (`db.sql:4452`) — do not re-add it; a guarded
-    re-add would fail on a re-run.
-- [ ] **1.2** Backfill **without inventing facts**: `buyer_type = 'unknown'` for all rows; do **not**
-  copy `service_offering` into `description`; do **not** create offerings. For D7, copy
-  `company_vision.data.target_market` into `companies.target_market` **only where the column is empty
-  and the node value is a non-empty string**, and record the count in the migration output. A backfill
-  that guesses would poison completeness.
-- [ ] **1.3** Add `docs/deployment/verify-013-profile-360.sql` — table existence, column types,
-  FK presence, row counts, the D7 migration count, and a query proving no company lost
-  `name`/`registration_no`.
-- [ ] **1.4** Add the **run order #29** row to `api-incubator-os/migrations/README.md`, with run
-  status (local / production) and rollback notes.
-- [ ] **1.5** Write rollback notes in the migration header (drop the two tables, drop the four
-  columns, narrow `description` back to `varchar(255)` only after a length check).
-- [ ] **1.6** Run the migration twice locally to prove idempotency; capture before/after
-  `SELECT COUNT(*) FROM companies` and `SELECT COUNT(*) FROM nodes`.
+      re-add would fail on a re-run.
+    - **Added beyond the task list:** `company_profile_migration_audit`, which records the
+      pre-migration baseline so the "no company lost `name`/`registration_no`" criterion is verifiable
+      standalone as a **delta** check. 4 of 140 companies legitimately have no `registration_no`
+      (Sprint 007/009 test fixtures: `Phase3/4/5 Company`, ids 900011/900022/900033/900044), so an
+      absolute "every company has a registration number" assertion reports a false failure. The
+      migration never touches `name`/`registration_no`; the audit table proves the counts did not
+      *increase*.
+- [x] **1.2** Backfill **without inventing facts**: `buyer_type = 'unknown'` for all rows; do **not**
+    copy `service_offering` into `description`; do **not** create offerings. For D7, copy
+    `company_vision.data.target_market` into `companies.target_market` **only where the column is empty
+    and the node value is a non-empty string**, and record the count in the migration output. A backfill
+    that guesses would poison completeness.
+- [x] **1.3** Add `docs/deployment/verify-013-profile-360.sql` — table existence, column types,
+    FK presence, row counts, the D7 migration count, and a query proving no company lost
+    `name`/`registration_no`.
+- [x] **1.4** Add the **run order #29** row to `api-incubator-os/migrations/README.md`, with run
+    status (local / production) and rollback notes. (Rows for the Sprint 012 reservations **#27** and
+    **#28** were added at the same time so the reservation is visible in the table.)
+- [x] **1.5** Write rollback notes in the migration header (drop the two tables, drop the four
+    columns, narrow `description` back to `varchar(255)` only after a length check).
+- [x] **1.6** Run the migration twice locally to prove idempotency; capture before/after
+    `SELECT COUNT(*) FROM companies` and `SELECT COUNT(*) FROM nodes`.
 
 #### Exit Criteria
 
-- [ ] Migration applies cleanly on the local Docker database **twice**, with no error on the second run.
-- [ ] `DESCRIBE companies` shows `description` as `text`, plus the four new columns.
-- [ ] `SHOW TABLES LIKE 'company_products_services'` and `... 'company_profile_revisions'` both return a row.
-- [ ] The migration does **not** attempt to re-add `fk_companies_industry`; the verify script confirms
-  exactly one industry FK exists.
-- [ ] The D7 backfill reports how many `target_market` values were copied and **never overwrites** a
-  non-empty column.
-- [ ] Run order **#29** is recorded in `api-incubator-os/migrations/README.md`.
-- [ ] Company count is unchanged and every existing `industry_id` still resolves.
-- [ ] The verification SQL returns `PRESENT` for every object and `0` orphaned offerings.
+- [x] Migration applies cleanly on the local Docker database **twice**, with no error on the second run.
+    — Applied 3× consecutively from a clean pre-migration state (exit 0 each time), after first
+    executing the documented rollback to prove it works.
+- [x] `DESCRIBE companies` shows `description` as `text`, plus the four new columns. — Verified:
+    `description` `text`, `buyer_type` `enum('b2b','b2c','both','unknown')` NOT NULL, `target_market`
+    `text`, `website` `varchar(255)`, `founded_year` `smallint`.
+- [x] `SHOW TABLES LIKE 'company_products_services'` and `... 'company_profile_revisions'` both return a row.
+- [x] The migration does **not** attempt to re-add `fk_companies_industry`; the verify script confirms
+    exactly one industry FK exists. — The migration *asserts* it: if the FK is absent the run aborts on
+    a deliberately invalid table reference rather than passing silently. Verify reports `found = 1`.
+- [x] The D7 backfill reports how many `target_market` values were copied and **never overwrites** a
+    non-empty column. — Run 1: `d7_target_market_copied = 1` (company 3, "Amatshana Holdings" →
+    "Health-conscious urban families"). Runs 2 and 3: `0`. The count is *accumulated* on the audit row,
+    so a re-run does not erase the original figure. `d7_missed = 0`.
+- [x] Run order **#29** is recorded in `api-incubator-os/migrations/README.md`.
+- [x] Company count is unchanged and every existing `industry_id` still resolves. — 140 → 140
+    companies, 2621 → 2621 nodes; `orphan_industry_ids = 0`.
+- [x] The verification SQL returns `PRESENT` for every object and `0` orphaned offerings. — Full
+    verify run: every object `PRESENT`, every delta check `PASS`, `orphan_offerings = 0`, exit 0.
+    Includes a **functional** proof that the `unit_price` CHECK is enforced (negative price rejected,
+    NULL price accepted, rolled back).
 
 ---
 
