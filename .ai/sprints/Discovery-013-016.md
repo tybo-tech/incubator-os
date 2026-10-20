@@ -101,7 +101,7 @@ everything. Do not start 015's health scoring before 013's completeness projecti
 | **D4** | Health score | **Derived and explainable**, 0–100, five weighted components, each returning a reason + evidence. | A number without reasons is not actionable and cannot be defended to a funder. |
 | **D5** | Server-side reports | Reuse the existing HTML→PDF service (`docs.tybo.co.za/pdf.php`) from the **backend**, store generated files outside the web root, serve via an authenticated/signed download. Fall back to a secure HTML report link. | No composer dependencies in `api-incubator-os/`; the client already depends on this service. |
 | **D6** | Sector taxonomy | Reuse `industries` (`parent_id` hierarchy). Store the most specific active industry in `companies.industry_id`; display the full path. | The taxonomy already exists, is maintained in Admin → Industries, and is used for reporting. |
-| **D7** | `target_market` source of truth | Make `companies.target_market` **canonical**. Migrate a `company_vision` node's `target_market` into the column **only where the column is empty**, record the migration, and change the vision UI to read the profile from then on. The node stays readable for history but is no longer authoritative. | A node already stores `target_market` (`db.sql:2576`, read at `strategy-tab.component.ts:250` and `vision-mission-section.component.ts:93`). Adding a second field with no reconciliation rule would violate the plan's own "one truth per fact" principle. |
+| **D7** | `target_market` source of truth | Make `companies.target_market` **canonical**. A legacy `company_vision` node's `target_market` is a **suggestion only**: the profile UI pre-fills it when the column is empty and the **coach confirms** it. Nothing is copied automatically. The node stays readable for history but is no longer authoritative. | A node already stores `target_market` (`db.sql:2576`, read at `strategy-tab.component.ts:250` and `vision-mission-section.component.ts:93`). Adding a second field with no reconciliation rule would violate the plan's own "one truth per fact" principle. **The automatic copy was withdrawn after review** (Sprint 013 Phase 1): the only `company_vision` node in the live data is demo content that describes a *different* business — node 1916 says "GreenCart … Cape Town … grocery delivery", `target_market` "Health-conscious urban families", `last_updated` 2025-08-07, while its company 3 is "Amatshana Holdings", `service_offering` "Fast Food", industry "Food", created 2025-08-21 (14 days *after* the node). Copying it would have written a **wrong fact** into a live profile. Suggest-and-confirm matches principle 1 and D3. |
 
 If D1 is rejected and a real `Coach` role is added, Sprint 015 Phase 1 changes: the role replaces
 `assignment_role` for scoping, but `company_assignments` still carries the portfolio. Do not add a
@@ -196,10 +196,13 @@ invalidate remaining legacy rows once no live links remain.
 **Never duplicated:** director ownership (already derived), compliance score, financial indicators,
 GPS/Results. Reports and dashboards *read* these; they do not re-store them.
 
-**Reconciliation (D7):** a `company_vision` node's `target_market` is migrated once into
-`companies.target_market` where the column is empty, the migration is recorded, and the vision UI
-(`strategy-tab`, `vision-mission-section`) reads the company profile afterwards. The node is kept for
-history but is no longer authoritative.
+**Reconciliation (D7):** a `company_vision` node's `target_market` is a **suggestion**, never an
+automatic copy. Sprint 013 Phase 1 (run order #29) **reports** the candidates read-only, with a
+corroboration signal (`name_mentioned`) so a node that never mentions the company's own name is
+flagged for review before it is even offered as a pre-fill. The coach confirms; the confirmed value
+is written to `companies.target_market` by `UpdateProfile` and nothing else. The vision UI
+(`strategy-tab`, `vision-mission-section`) reads the company profile afterwards. The node is kept
+for history but is no longer authoritative.
 
 **Migration run orders.** The highest applied order is **#26** (`migrations/README.md:54`) and
 Sprint 012 has reserved **#27–#28** (`Sprint-012.md:311-312`). This arc therefore reserves:
@@ -248,7 +251,7 @@ Verification scripts live in **`docs/deployment/`** (the existing convention:
 | Report generation blocks shared hosting | Queue/CLI worker, bounded batch size, timeout, retry, failure surfaced in the UI |
 | A stale link overwrites coach-verified facts | Review/apply with diff + conflict detection; never auto-apply |
 | Scope creep into "AI enrichment" or document vaults | Explicit Out of Scope in every sprint |
-| `target_market` exists in both a node and a column | D7: column canonical, one recorded migration, vision UI switches to the profile |
+| `target_market` exists in both a node and a column | D7: column canonical; the node value is a suggestion the coach confirms, never an automatic copy; the vision UI switches to the profile |
 | External PDF renderer (`docs.tybo.co.za`) is not in this repo and may be unavailable | Timeout + bounded retries + `%PDF-` validation + HTML fallback; confirm server-to-server reachability before Phase 2 ships |
 | Report storage path may not be writable outside the web root on shared hosting | Confirm the writable path in Phase 1; fall back to a deny-all `.htaccess` plus random filenames and signed downloads |
 | Committed SMTP/DB secrets | `Incident-001` — rotate first, then remove from the working tree; history remains and is accepted only after rotation |

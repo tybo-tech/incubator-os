@@ -50,7 +50,9 @@ Must **NOT** be redesigned. Reuse or expose only.
 - **`company_vision` node** — legacy per-company vision record that already contains `target_market`
   (`db.sql:2576`), read by `strategy-tab.component.ts:250` and
   `vision-mission-section.component.ts:93`. D7 makes `companies.target_market` canonical; this
-  sprint migrates the node value once and switches the read.
+  sprint **reports** the node value as a suggestion the coach confirms, and switches the read.
+  The node value is **never copied automatically** — the only live node is demo content for a
+  different business (see task 1.2).
 - **Directors + ownership** — derived from `users` (role `Director`, `status='active'`) by
   `OwnershipSummary` / `DirectorSummary`. Do not touch.
 - **Compliance score** — edited on the Overview card, stored on `companies` flags. Do not move.
@@ -96,8 +98,9 @@ companies ──1:N── company_products_services
 | Collection | Owner | Key fields |
 | --- | --- | --- |
 | `companies` (extended) | `capabilities/company` | `description` **TEXT** (was `varchar(255)`), `buyer_type` `ENUM('b2b','b2c','both','unknown')` default `unknown`, `target_market` TEXT, `website` VARCHAR(255), `founded_year` SMALLINT NULL, existing `industry_id`, `service_offering` retained as a one-line headline |
-| `company_products_services` | `capabilities/company` | `id` BIGINT, `tenant_id` INT default 1, `company_id` INT FK, `kind` `ENUM('product','service')`, `name` VARCHAR(200), `description` TEXT NULL, `unit_price` DECIMAL(14,2) NULL, `price_basis` `ENUM('unit','hour','day','month','project','custom')` default `unit`, `price_notes` VARCHAR(255) NULL, `currency` CHAR(3) default `ZAR`, `target_segment` VARCHAR(255) NULL, `is_active` TINYINT(1) default 1, `sort_order` INT default 0, `created_by` INT NULL, `updated_by` INT NULL, timestamps |
-| `company_profile_revisions` | `capabilities/company` | `id` BIGINT, `company_id` INT FK, `revision_no` INT, `snapshot_json` JSON, `changed_fields_json` JSON, `source` `ENUM('profile_edit','submission_apply','migration')` default `profile_edit`, `changed_by` INT NULL, `created_at`; `UNIQUE (company_id, revision_no)` |
+| `company_products_services` | `capabilities/company` | `id` BIGINT, `tenant_id` INT default 1, `company_id` INT FK, `kind` `ENUM('product','service')`, `name` VARCHAR(200), `description` TEXT NULL, `unit_price` DECIMAL(14,2) NULL, `price_basis` `ENUM('unit','hour','day','month','project','custom')` default `unit`, `price_notes` VARCHAR(255) NULL, `currency` CHAR(3) default `ZAR`, `target_segment` VARCHAR(255) NULL, `is_active` TINYINT(1) default 1, `sort_order` INT default 0, `created_by` INT NULL, `updated_by` INT NULL, timestamps; `CHECK (unit_price IS NULL OR unit_price >= 0)` and `CHECK (price_basis <> 'custom' OR price_notes IS NOT NULL AND TRIM(price_notes) <> '')` |
+| `company_profile_revisions` | `capabilities/company` | `id` BIGINT, `company_id` INT FK, `revision_no` INT, `snapshot_json` JSON, `changed_fields_json` JSON, `source` `ENUM('profile_edit','submission_apply','migration')` default `profile_edit`, `changed_by` INT NULL, `created_at`; `UNIQUE (company_id, revision_no)`. **No `updated_at`** — the row is immutable, and an `ON UPDATE` timestamp on an audit row would misrepresent its age. |
+| `company_profile_migration_audit` | `capabilities/company` | `id` BIGINT, `migration_key` VARCHAR(80) UNIQUE, `companies_total` INT, `nodes_total` INT, `companies_without_name` INT, `companies_without_registration_no` INT, `companies_with_description` INT, `companies_with_target_market` INT, `d7_candidates_reported` INT, `captured_at` DATETIME. **Added in Phase 1** (not in the original domain model): it records the pre-migration baseline so the verification script can prove the migration lost no identity data as a **delta** check, in any environment, without a manual before/after diff. The row-count columns are informational only — `nodes` grows with normal use, so a row-count equality would false-fail on any live system. |
 
 All new tables carry `tenant_id INT NOT NULL DEFAULT 1` where they are company-scoped, plus
 `created_at` / `updated_at`.
@@ -189,10 +192,12 @@ Gap codes (stable, used by the UI and Sprint 015 health reasons):
 - **Description storage widens to TEXT.** The existing `varchar(255)` truncates real business
   descriptions and is the single most limiting column on the profile. The column is already in
   `CompanyRepository::WRITABLE`; only the DTO, command mapping and UI are missing.
-- **`target_market` is reconciled once (D7).** The migration copies a `company_vision` node's
-  `target_market` into `companies.target_market` **only where the column is empty**, records the
-  source in the migration notes, and the vision UI reads the company profile afterwards. No ongoing
-  dual-write.
+- **`target_market` is coach-confirmed, never auto-copied (D7).** The migration **reports** legacy
+  `company_vision` candidates read-only, with a `name_mentioned` corroboration signal. The Profile UI
+  pre-fills a candidate when the column is empty and the **coach confirms** it; only `UpdateProfile`
+  writes the column. The vision UI reads the company profile afterwards. No ongoing dual-write.
+  The automatic copy was withdrawn after review found the only live `company_vision` node is demo
+  content describing a different business.
 - **The industry picker reads the existing tree endpoint.** Use
   `api-nodes/industry/list-industry-tree.php` (legacy read) rather than re-implementing the taxonomy
   in the Company capability. Renaming the service is out of scope.
@@ -235,7 +240,8 @@ Build the storage the profile needs, without changing any existing behaviour.
   - create `company_profile_revisions` with `UNIQUE (company_id, revision_no)` and
     `idx_cpr_company_created`;
   - **assert** the existing `fk_companies_industry` FK (`db.sql:4452`) — do not re-add it; a guarded
-      re-add would fail on a re-run.
+      re-add would fail on a re-run. The assertion matches on (column, referenced table), not on the
+      constraint name, so an equivalent constraint under a different name still satisfies it.
     - **Added beyond the task list:** `company_profile_migration_audit`, which records the
       pre-migration baseline so the "no company lost `name`/`registration_no`" criterion is verifiable
       standalone as a **delta** check. 4 of 140 companies legitimately have no `registration_no`
@@ -244,10 +250,19 @@ Build the storage the profile needs, without changing any existing behaviour.
       migration never touches `name`/`registration_no`; the audit table proves the counts did not
       *increase*.
 - [x] **1.2** Backfill **without inventing facts**: `buyer_type = 'unknown'` for all rows; do **not**
-    copy `service_offering` into `description`; do **not** create offerings. For D7, copy
-    `company_vision.data.target_market` into `companies.target_market` **only where the column is empty
-    and the node value is a non-empty string**, and record the count in the migration output. A backfill
-    that guesses would poison completeness.
+    copy `service_offering` into `description`; do **not** create offerings. A backfill that guesses
+    would poison completeness.
+    - **D7: `target_market` is NOT copied.** The migration only **reports** legacy
+    `company_vision` candidates, read-only, with a corroboration signal
+    (`name_mentioned`) so a node that never mentions the company's own name is flagged before it is
+      offered as a pre-fill. The coach confirms; only `UpdateProfile` writes the column. The
+      automatic copy described in the original D7 was **withdrawn after review**: the only
+      `company_vision` node in the live data is demo content describing a different business
+      (node 1916 = "GreenCart", a Cape Town grocery-delivery platform, `last_updated` 2025-08-07;
+      its company 3 = "Amatshana Holdings", `service_offering` "Fast Food", industry "Food",
+      created 2025-08-21 — 14 days *after* the node). Copying it would have written a wrong fact.
+    - The migration **asserts** that it wrote no `target_market` at all, so the no-auto-copy
+      guarantee is checkable rather than merely documented.
 - [x] **1.3** Add `docs/deployment/verify-013-profile-360.sql` — table existence, column types,
     FK presence, row counts, the D7 migration count, and a query proving no company lost
     `name`/`registration_no`.
@@ -272,16 +287,28 @@ Build the storage the profile needs, without changing any existing behaviour.
     exactly one industry FK exists. — The migration *asserts* it: if the FK is absent the run aborts on
     a deliberately invalid table reference rather than passing silently. Verify reports `found = 1`.
 - [x] The D7 backfill reports how many `target_market` values were copied and **never overwrites** a
-    non-empty column. — Run 1: `d7_target_market_copied = 1` (company 3, "Amatshana Holdings" →
-    "Health-conscious urban families"). Runs 2 and 3: `0`. The count is *accumulated* on the audit row,
-    so a re-run does not erase the original figure. `d7_missed = 0`.
+    non-empty column.
+    — **Superseded after review:** D7 no longer copies. The migration reports **1 candidate**
+    (company 3) and copies **none**, and asserts that it wrote no `target_market`. The candidate is
+    flagged `name_mentioned = 0`, because the legacy node never mentions "Amatshana Holdings" — it
+    describes a different business. The coach confirms the value in Phase 3.
 - [x] Run order **#29** is recorded in `api-incubator-os/migrations/README.md`.
-- [x] Company count is unchanged and every existing `industry_id` still resolves. — 140 → 140
-    companies, 2621 → 2621 nodes; `orphan_industry_ids = 0`.
+- [x] Company count is unchanged and every existing `industry_id` still resolves. — 140 companies
+    and 2623 nodes at migration time; `orphan_industry_ids = 0`. **The row counts are reported, not
+    asserted** — the app writes `activity_log` nodes on every page view, so an equality check would
+    false-fail on any live system that has been used since the migration ran. Proven: the verify
+    script stays green after the node count grew 2623 → 2626.
 - [x] The verification SQL returns `PRESENT` for every object and `0` orphaned offerings. — Full
-    verify run: every object `PRESENT`, every delta check `PASS`, `orphan_offerings = 0`, exit 0.
-    Includes a **functional** proof that the `unit_price` CHECK is enforced (negative price rejected,
-    NULL price accepted, rolled back).
+    verify run: every object `PRESENT`, every check `PASS`, `orphan_offerings = 0`, exit 0.
+    Includes a **functional** proof that both CHECK constraints are enforced (negative price
+    rejected, NULL price accepted, custom basis without notes rejected, custom basis with notes
+    accepted — all rolled back).
+    - **The verify script is a real gate**: it records every check in a temporary table and ends with
+      a statement that raises SQL error 1146 and makes `mysql` exit **non-zero** when any check
+      failed. Proven by a negative test (deleting the baseline row → `FAIL` rows reported, exit 1).
+      Do not grep for `FAIL`; check the exit code.
+    - The verify file is **UTF-8 without a BOM** and ASCII-only, so it imports cleanly via
+      phpMyAdmin.
 
 ---
 
@@ -372,6 +399,11 @@ Build the Profile tab and its sections in the Financial Indicators visual langua
 - [ ] **3.5** Create `profile-positioning-card.component.ts` — long description (textarea with
   `5000` counter and guidance placeholder), buyer type segmented control (`B2B`, `B2C`, `Both`,
   `Not set`), target market textarea, `service_offering` one-liner.
+  - **D7 pre-fill (coach confirms):** when `target_market` is empty and a legacy
+    `company_vision` candidate exists, offer it as a **suggestion** the coach can accept or dismiss.
+    A candidate whose corroboration signal says the legacy node never mentions the company's own
+    name must be labelled "from an old vision record - please confirm" and must **not** be
+    auto-accepted. The value is only stored when the coach saves the profile.
 - [ ] **3.6** Create `product-service-table.component.ts` — columns Offering, Type, Price, Basis,
   Status; sort by `sort_order`; row actions Edit / Deactivate / Move up / Move down; empty state
   with "Add your first product or service"; mobile card layout.
@@ -479,9 +511,9 @@ deployable; Phase 3 must not ship without Phase 2.
 ```
 api-incubator-os/
 ├── migrations/
-│   ├── 2026-10-20-company-profile-360.sql            (new — run order #29)
+│   ├── 2026-10-20-company-profile-360.sql            (new - run order #29)
 │   └── README.md                                      (run order #29 row)
-├── docs/deployment/verify-013-profile-360.sql         (new)
+├── docs/deployment/verify-013-profile-360.sql         (new - self-gating, UTF-8 no BOM)
 ├── capabilities/company/
 │   ├── Application/
 │   │   ├── Commands/
