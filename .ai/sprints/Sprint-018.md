@@ -1,0 +1,174 @@
+# Sprint 018 — Tenant, Program and Period spine (foundation + program-first applications)
+
+> **Program**: Incubator OS — ESD / B-BBEE beneficiary support
+> **Status**: Planned
+> **Spec**: `docs/architecture/tenant-program-period.md`
+> **Depends on**: Docker stack, `financial_years`, `categories`, grant workflow engine
+> **Previous work (locked)**: `.sw-*` design system, sessions/calendar capability pair,
+> Visitors read-only analytics, production deployment process
+
+---
+
+## Objective
+
+Stop data from mixing. Make **tenant → client → program → cycle** and
+**financial year + quarter** first-class, so that:
+
+1. an application is born inside a program cycle, never in an orphan pool;
+2. approving an application creates the company and its membership in one move;
+3. every piece of program work can be filtered by program and period;
+4. the company profile always states which program and period it is showing.
+
+This sprint delivers the foundation and the grant-funding slice. Visitors, roles and
+the scope bar UI follow in Sprint 019–020.
+
+---
+
+## Scope
+
+### Phase 0 — Foundation (no visible change) — schema and maths shipped
+
+Migration: `api-incubator-os/migrations/2026-11-29-tenant-program-period.sql` (run order #30).
+Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
+`tmp/agent/incubator_os_pre_sprint018.sql`.
+
+- [x] `tenants` table, seeded `1 = R-BTT ACESD`.
+- [x] `fiscal_calendars` table — configurable `start_month` + `label_format`.
+      Seeded with the March–February calendar (id 1) used by the existing years.
+- [x] `financial_years.fiscal_calendar_id`; all existing years attached to calendar 1.
+- [x] `tenant_settings` (calendar, durability, visitor rules, timezone, currency).
+- [x] `program_settings` (calendar override, durability, dates, default workflow,
+      auto-create company).
+- [x] `tenant_id` on `companies`, `users`, `nodes`, `categories`, `categories_item`.
+- [x] `program_id`, `fiscal_calendar_id`, `financial_year_id`, `quarter`, `period_date`
+      on `nodes`, indexed.
+- [x] Membership lifecycle on `categories_item`
+      (`applied | active | completed | withdrawn | declined`).
+- [x] `financial_years.is_active` corrected to FY 2026/2027 only.
+- [x] Period engine: `api-incubator-os/helpers/Period.php` (pure maths) and
+      `api-incubator-os/helpers/Settings.php` (program → tenant → default resolution).
+- [x] Self-test: `api-incubator-os/tools/period-self-test.php` — **35/35 pass** across
+      Jan, Mar, Apr and Jul calendars, quarter boundaries and a leap day.
+- [ ] Add `tenant_id` to the remaining tables (`swot_items`, `gps_targets`,
+      `achievements`, form tables) — additive, separate migration.
+- [x] Backfill `program_id` + period on `grant_application` nodes. The intake date
+      comes from the earliest `status_history` event, not `created_at` (all 342 were
+      imported in one batch). Applied locally: 342 of 342 stamped with program 24
+      (Grant Funding 2026), calendar 1, financial year 8 (FY 2026/27), Q1; zero left
+      without a program. One approved application (#2237) has no company record and is
+      flagged for review rather than guessed.
+- [ ] Recompute every stored `quarter` from `period_date` using the configured calendar.
+- [x] Store the dry-run report under `docs/deployment/sprint-018-backfill-dry-run.md`
+      (0 needs review, 0 real duplicates after ignoring "Nil" registrations).
+
+### Phase 0b — Configuration screens (shipped local)
+
+- [x] Settings API under `api/settings/`: `get`, `save-tenant`, `save-calendar`,
+      `delete-calendar`, `save-program`, `preview-period`.
+- [x] Tenant settings: calendar, durability, currency, timezone, week start, visitor
+      rules, auto-create company.
+- [x] Fiscal calendar CRUD with a delete guard that reports every reference.
+- [x] Per-program overrides: calendar, durability, start/end, default workflow,
+      auto-create company.
+- [x] Period preview: pick a date and a program, see year, quarter, quarter range and
+      which calendar resolved it.
+- [x] Angular service (`settings.service.ts`), screen
+      (`admin/settings/settings-page.component.ts`), route `/admin/settings`, nav item.
+- [x] End-to-end UI test: create a July–June calendar, override program 24, preview
+      `2026-09-15` → Q1, reset to inherit → Q3, delete the test calendar.
+- [ ] Generate `financial_years` rows when a calendar is created, so a program on a
+      new calendar has a year record immediately.
+- [ ] Backfill dry run (applications → program/cycle, quarter recompute).
+
+### Phase 0c — Settings UI redesign (shipped local)
+
+- [x] Tabs: General, Financial year, Programs, Front desk.
+- [x] Two-column layout: form on the left, live preview on the right.
+- [x] Financial-year preview: label, span, quarter ranges, month ribbon.
+- [x] Program resolution chain: tenant default to override to effective period.
+- [x] Front-desk preview of the reception check-in form.
+- [x] `calendar-preview.ts` mirror of the backend maths with 8 unit tests (passing).
+- [x] Saving a calendar generates its financial-year rows; deleting it cleans them up
+      when nothing references them.
+- [x] `docs/architecture/ui-conventions.md` records the pattern and the custom-CSS
+      retirement backlog.
+
+### Phase 1 — Program-first grant funding
+
+- [ ] Workflow binding: `workflow.program_id` + `workflow.financial_year_id`; the
+      existing `grant-2026` workflow is bound to the 2026 cycle.
+- [ ] Stage outcome: add `outcome: 'success' | 'failure' | 'neutral'` to final stages;
+      set `approved = success`, `declined = failure`.
+- [ ] New application form requires `program_id` + cycle; the API rejects an application
+      without them.
+- [ ] Applications screen:
+      - program + cycle selector in the header (e.g. "South32 ESD · FY 2026/27 · Q3");
+      - status chips filtered by cycle;
+      - "Add application" carries the selected program;
+      - remove the "not yet assigned to a client or cohort" orphan messaging.
+- [ ] Approval flow: `approved` → create/link `companies` row (if absent) → create
+      membership row with `program_id`, `financial_year_id`, `quarter`, `status = active`
+      in the same transaction. The separate "Promote to cohort" step becomes optional
+      grouping, not the gate.
+- [ ] Applicant detail shows program, cycle, stage, outcome and membership status.
+- [ ] Program overview: counts by stage and outcome for the selected cycle
+      (applied / in review / approved / declined / withdrawn).
+
+### Phase 2 — Company profile context (start, finish in 019)
+
+- [ ] Company header: program membership pills + current scope label.
+- [ ] Split the profile visually into **Shared identity** and **Program work**.
+- [ ] Read-only: the normalized workspace already returns 0 for companies with legacy
+      data; add a banner explaining the gap instead of showing misleading zeros.
+
+---
+
+## Out of scope (Sprint 019–020)
+
+- Global scope bar in the shell and scope-aware APIs for every screen.
+- Visitors module, legacy import (3 176 rows), receptionist role. Walk-ins are retired
+  as a concept and not migrated.
+- Facilities tables (`facilities`, `spaces`, `bookings`, `leases`,
+  `service_providers`, `maintenance_tasks`) and their data migration.
+- Role matrix enforcement and navigation regroup.
+- Removing legacy tabs from the company shell.
+
+---
+
+## Verification
+
+| Check | Expected |
+| --- | --- |
+| Migration dry run | Every application has program + FY + quarter, or is in the review queue |
+| Orphan applications | 0 (queue reviewed) |
+| New application without program | API returns 400 |
+| Approval | Company + active membership created once, idempotent on retry |
+| Same company, two cycles | Two memberships, separate record lists, no mixing |
+| Quarter labels | `2025-04` = FY 2025/26 Q1, `2026-11` = FY 2026/27 Q3 (March default) |
+| Configurable calendars | Jan, Mar, Apr and Jul all resolve correctly, including quarter boundaries |
+| Active FY | FY 2026/2027 only |
+| Existing screens | No regression in applications, clients, process tracker, reports |
+| Tests | `tools/period-self-test.php` → 35/35 pass (done) |
+| Schema rehearsal | Local migration ran clean; 140 companies and 2 628 nodes carry tenant 1 |
+
+---
+
+## Risks
+
+- **Data loss on migration**: all writes are additive first; destructive cleanup is a
+  separate, reviewed step with a backup.
+- **Duplicate programs**: `FY24 Cohort` / `FY26 Cohort` are programs in `categories`.
+  Reclassify only after the dry run confirms membership impact.
+- **287 applications have no company**: approval now creates one, but historical
+  approved rows may create duplicates if registration numbers are inconsistent.
+  Deduplicate on normalised registration number, then name.
+- **Quarter confusion**: the stored legacy labels still disagree until the quarter
+  recompute runs. Every new write must use `Settings::periodFor()` so the two systems do
+  not drift further while the backfill is being prepared.
+
+---
+
+## Next
+
+Sprint 019: global scope bar, scope-aware APIs, company workspace groups.
+Sprint 020: visitors module + legacy import + receptionist role + legacy retirement.
