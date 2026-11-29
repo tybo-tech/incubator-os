@@ -11,7 +11,10 @@ api-incubator-os/  PHP 8.1 backend (custom MVC, Docker-based)
 
 - **Entry**: `src/main.ts` — `bootstrapApplication(AppComponent, appConfig)`
 - **Routing**: `src/app/app.routes.ts` — auth-guarded `AppShell` with lazy-loaded children
-- **API base**: `http://localhost:8080/` (`src/services/service.ts` `Constants.ApiBase`)
+- **API base**: production by default (`https://app.rbttacesd.co.za/api/`). Switch to the
+  Docker API with the `ios:api-base` localStorage override — see
+  `docs/development/local-environment.md` for the commands, dev credentials and the
+  account seeder (`api-incubator-os/tools/seed-dev-admin.php`)
 - **Data layer**: `NodeService` (`src/services/node.service.ts`) — generic CRUD for JSON "nodes" stored in MySQL
 - **Auth**: `AuthService` — session validation via PHP, localStorage user cache
 - **Styling**: SCSS + Tailwind CSS v4 (`@forward "tailwindcss"` in `styles.scss`)

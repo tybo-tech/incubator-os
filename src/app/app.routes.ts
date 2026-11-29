@@ -364,6 +364,11 @@ export const routes: Routes = [
         canActivate: [authGuard, adminGuard],
       },
       {
+        path: 'admin/settings',
+        loadComponent: () => import('./admin/settings/settings-page.component').then(m => m.SettingsPageComponent),
+        canActivate: [authGuard, adminGuard],
+      },
+      {
         path: 'admin/grouping',
         children: groupingRoutes,
       },
