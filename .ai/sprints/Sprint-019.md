@@ -40,6 +40,8 @@ work it supports, and roles that decide who sees which surface.
       persisted per user; resolution chain program → tenant → current period.
 - [ ] Shell scope bar, always visible: `Tenant · Program · FY · Quarter`, with a
       "whole year" quarter option and a "all programs" option for administrators.
+- [x] "All programs / All cycles" in the applications selector: an explicit choice is
+      persisted (including `null`), and the cycle select becomes "All cycles".
 - [ ] Feed it from one place. Either promote
       `api/grant-applications/queries/list-scopes.php` to a shared
       `api/scope/` capability or add a sibling endpoint; no per-screen copies.

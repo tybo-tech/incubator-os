@@ -40,6 +40,9 @@ export class GrantFundingStateService {
   sortDir: 'asc' | 'desc' = 'asc';
   searchQuery = '';
 
+  /** True once the user has explicitly chosen a scope (including "All programs"). */
+  private scopeChosen = false;
+
   // Program cycle scope. Every list, count and overview reads through here.
   scopePrograms = signal<ScopeProgram[]>([]);
   scopesLoaded = signal(false);
@@ -85,6 +88,7 @@ export class GrantFundingStateService {
       if (saved.sortField === 'name' || saved.sortField === 'turnover') this.sortField = saved.sortField;
       if (saved.sortDir === 'asc' || saved.sortDir === 'desc') this.sortDir = saved.sortDir;
       if (typeof saved.searchQuery === 'string') this.searchQuery = saved.searchQuery;
+      this.scopeChosen = Object.prototype.hasOwnProperty.call(saved, 'programId');
       if (saved.programId === null || typeof saved.programId === 'number') this.activeProgramId.set(saved.programId);
       if (saved.cycleId === null || typeof saved.cycleId === 'number') this.activeCycleId.set(saved.cycleId);
       if (saved.quarter === null || typeof saved.quarter === 'number') this.activeQuarter.set(saved.quarter);
@@ -156,7 +160,8 @@ export class GrantFundingStateService {
   scopeLabel = computed<string>(() => {
     const program = this.activeProgram();
     if (!program) {
-      return 'All programs';
+      const quarter = this.activeQuarter();
+      return quarter ? `All programs · Q${quarter}` : 'All programs · All cycles';
     }
 
     const parts = [program.client_name, program.name].filter(Boolean) as string[];
@@ -185,6 +190,7 @@ export class GrantFundingStateService {
   });
 
   selectProgram(programId: number | null): void {
+    this.scopeChosen = true;
     this.activeProgramId.set(programId);
     this.activeQuarter.set(null);
 
@@ -221,6 +227,14 @@ export class GrantFundingStateService {
     if (programs.length === 0) {
       this.activeProgramId.set(null);
       this.activeCycleId.set(null);
+      return;
+    }
+
+    // An explicit "All programs" choice must survive a reload; only an absent
+    // choice falls back to the program with data.
+    if (this.scopeChosen && this.activeProgramId() === null) {
+      this.activeCycleId.set(null);
+      this.applyFilter();
       return;
     }
 

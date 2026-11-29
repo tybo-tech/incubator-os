@@ -37,6 +37,7 @@ import { CreateModalComponent, CreateModalConfig } from '../../shared/components
           class="min-w-[220px] px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-800
                  focus:ring-2 focus:ring-blue-500 focus:border-transparent"
         >
+          <option [ngValue]="null">All programs</option>
           <option *ngFor="let program of state.scopePrograms()" [ngValue]="program.id">
             {{ program.client_name ? program.client_name + ' — ' : '' }}{{ program.name }}
           </option>
@@ -48,12 +49,13 @@ import { CreateModalComponent, CreateModalConfig } from '../../shared/components
         <select
           [ngModel]="state.activeCycleId()"
           (ngModelChange)="state.selectCycle($event)"
-          [disabled]="state.cyclesForActiveProgram().length === 0"
+          [disabled]="!!state.activeProgramId() && state.cyclesForActiveProgram().length === 0"
           class="min-w-[150px] px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-800
                  disabled:bg-gray-50 disabled:text-gray-400
                  focus:ring-2 focus:ring-blue-500 focus:border-transparent"
         >
-          <option *ngIf="state.cyclesForActiveProgram().length === 0" [ngValue]="null">
+          <option *ngIf="!state.activeProgramId()" [ngValue]="null">All cycles</option>
+          <option *ngIf="state.activeProgramId() && state.cyclesForActiveProgram().length === 0" [ngValue]="null">
             No cycles yet
           </option>
           <option *ngFor="let cycle of state.cyclesForActiveProgram()" [ngValue]="cycle.financial_year_id">

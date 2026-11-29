@@ -37,6 +37,7 @@ Sign in with `admin@incubator-os.local` / `DevAdmin!2026` (see
 | Chips | Applied 96, Business Process 55, Approved 1, Declined 190; 96 + 55 = 151 open |
 | Cycle selector | Each year shows its application count; FY 2026/27 shows (342) |
 | Quarter = Q1 | Counts stay 342 (all applications are Q1); reload keeps Q1 |
+| Program = All programs | Cycle shows "All cycles"; totals aggregate across programs (342 today); the choice survives a reload |
 | Add Application | Opens with the selected program pre-filled; submitting without a program is blocked |
 | Promote / Undo buttons | Gone |
 
