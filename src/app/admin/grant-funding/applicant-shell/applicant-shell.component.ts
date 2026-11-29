@@ -2,6 +2,8 @@ import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterOutlet } from '@angular/router';
 import { GrantApplicationService } from '../services/grant-application.service';
+import { GrantApplicationApiService } from '../services/grant-application-api.service';
+import { ApplicationScope } from '../services/grant-application-api.service';
 import { IGrantApplicationData } from '../interfaces/grant-application.interfaces';
 import { WorkflowService } from '../services/workflow.service';
 
@@ -39,9 +41,25 @@ import { WorkflowService } from '../services/workflow.service';
                   <h1 class="text-lg font-semibold text-gray-900">
                     {{ application()?.data?.company_name || 'Loading…' }}
                   </h1>
-                  <p class="text-sm text-gray-500">
+
+                  <!-- Program cycle -->
+                  <p class="text-sm text-gray-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span class="flex items-center gap-1">
+                      <i class="fas fa-layer-group text-[10px] text-gray-400"></i>
+                      {{ scope()?.program?.name || 'No program' }}
+                    </span>
+                    <span class="text-gray-300">·</span>
+                    <span>{{ scope()?.cycle?.label || 'No cycle' }} {{ scope()?.cycle?.quarter_label }}</span>
+                    <span class="text-gray-300">·</span>
+                    <span [class]="membershipPillClass()">{{ membershipLabel() }}</span>
+                  </p>
+
+                  <p class="text-xs text-gray-400 mt-0.5">
                     <span *ngIf="application()?.data?.registration_number">
                       Reg: {{ application()!.data.registration_number }}
+                    </span>
+                    <span *ngIf="scope()?.cycle?.calendar_name">
+                      · {{ scope()!.cycle.calendar_name }}
                     </span>
                   </p>
                 </div>
@@ -56,7 +74,17 @@ import { WorkflowService } from '../services/workflow.service';
                 <span class="w-2 h-2 rounded-full flex-shrink-0" [class]="currentStageDotClass()"></span>
                 {{ currentStage()!.label }}
               </span>
+              <span *ngIf="outcome()" [class]="outcomeBadgeClass()"
+                    class="px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border">
+                {{ outcomeLabel() }}
+              </span>
             </div>
+          </div>
+
+          <!-- Mobile scope line -->
+          <div class="sm:hidden py-2 text-xs text-gray-500 truncate">
+            {{ scope()?.program?.name }} · {{ scope()?.cycle?.label }} {{ scope()?.cycle?.quarter_label }}
+            · {{ membershipLabel() }}
           </div>
 
           <!-- Navigation Tabs removed — stages live inside the Overview workspace -->
@@ -82,6 +110,7 @@ export class ApplicantShellComponent implements OnInit {
 
   applicantId: number = 0;
   application = signal<{ data: IGrantApplicationData; id?: number } | null>(null);
+  scope = signal<ApplicationScope | null>(null);
   isLoading = signal(true);
 
   get initial(): string {
@@ -94,6 +123,51 @@ export class ApplicantShellComponent implements OnInit {
     if (!status) return null;
     return this.workflowSvc.getWorkflow(this.WORKFLOW_ID).stages.find(s => s.key === status) ?? null;
   });
+
+  /** Outcome comes from the server so unloaded workflows cannot hide it. */
+  outcome = computed(() => this.scope()?.stage?.outcome ?? null);
+
+  outcomeLabel = computed(() => {
+    switch (this.outcome()) {
+      case 'success': return 'Success';
+      case 'failure': return 'Dead end';
+      case 'neutral': return 'Closed';
+      default: return '';
+    }
+  });
+
+  outcomeBadgeClass = computed(() => {
+    switch (this.outcome()) {
+      case 'success': return 'bg-green-50 text-green-700 border-green-200';
+      case 'failure': return 'bg-red-50 text-red-700 border-red-200';
+      default: return 'bg-gray-50 text-gray-600 border-gray-200';
+    }
+  });
+
+  membershipLabel(): string {
+    const membership = this.scope()?.membership;
+    if (!membership) {
+      return 'No membership yet';
+    }
+    return membership.cohort_name
+      ? `Member: ${membership.status} · ${membership.cohort_name}`
+      : `Member: ${membership.status}`;
+  }
+
+  membershipPillClass(): string {
+    const membership = this.scope()?.membership;
+    const base = 'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide border ';
+    if (!membership) {
+      return base + 'bg-gray-50 text-gray-500 border-dashed border-gray-300';
+    }
+    switch (membership.status) {
+      case 'active': return base + 'bg-green-50 text-green-700 border-green-200';
+      case 'completed': return base + 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'applied': return base + 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'declined': return base + 'bg-red-50 text-red-700 border-red-200';
+      default: return base + 'bg-gray-50 text-gray-600 border-gray-200';
+    }
+  }
 
   currentStageBgClass = computed(() => {
     const color = this.currentStage()?.color ?? 'gray';
@@ -125,6 +199,7 @@ export class ApplicantShellComponent implements OnInit {
     private router: Router,
     private route: ActivatedRoute,
     private grantService: GrantApplicationService,
+    private grantApi: GrantApplicationApiService,
     private workflowSvc: WorkflowService,
   ) {}
 
@@ -139,12 +214,19 @@ export class ApplicantShellComponent implements OnInit {
 
   loadApplication(): void {
     this.isLoading.set(true);
+    this.scope.set(null);
+
     this.grantService.getApplicationById(this.applicantId).subscribe({
       next: node => {
         this.application.set({ id: node.id, data: node.data });
         this.isLoading.set(false);
       },
       error: () => this.isLoading.set(false)
+    });
+
+    this.grantApi.getApplicationScope(this.applicantId).subscribe({
+      next: scope => this.scope.set(scope),
+      error: () => this.scope.set(null),
     });
   }
 

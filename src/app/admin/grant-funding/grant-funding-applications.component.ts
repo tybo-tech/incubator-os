@@ -3,10 +3,10 @@ import { CommonModule } from '@angular/common';
 import { GrantFundingStateService } from './services/grant-funding-state.service';
 import { WorkflowSettingsComponent } from './workflow-settings.component';
 import { GrantFundingHeaderComponent } from './grant-funding-header.component';
+import { GrantFundingProgramOverviewComponent } from './grant-funding-program-overview.component';
 import { GrantFundingFiltersComponent } from './grant-funding-filters.component';
 import { GrantFundingTableComponent } from './grant-funding-table.component';
 import { GrantFundingBulkModalComponent } from './grant-funding-bulk-modal.component';
-import { PromoteToCohortModalComponent } from './promote-to-cohort-modal.component';
 
 @Component({
   selector: 'app-grant-funding-applications',
@@ -15,22 +15,22 @@ import { PromoteToCohortModalComponent } from './promote-to-cohort-modal.compone
     CommonModule,
     WorkflowSettingsComponent,
     GrantFundingHeaderComponent,
+    GrantFundingProgramOverviewComponent,
     GrantFundingFiltersComponent,
     GrantFundingTableComponent,
     GrantFundingBulkModalComponent,
-    PromoteToCohortModalComponent,
   ],
   template: `
     <div class="p-4 sm:p-6">
       <app-grant-funding-header></app-grant-funding-header>
+
+      <app-grant-funding-program-overview></app-grant-funding-program-overview>
 
       <app-grant-funding-filters></app-grant-funding-filters>
 
       <app-grant-funding-table></app-grant-funding-table>
 
       <app-grant-funding-bulk-modal></app-grant-funding-bulk-modal>
-
-      <app-promote-to-cohort-modal></app-promote-to-cohort-modal>
 
       <app-workflow-settings
         workflowId="grant-2026"

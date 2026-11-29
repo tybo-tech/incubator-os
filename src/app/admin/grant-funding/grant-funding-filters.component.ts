@@ -16,7 +16,7 @@ import { GrantFundingStateService } from './services/grant-funding-state.service
       >
         All
         <span class="bg-white/60 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums">
-          {{ state.applications().length }}
+          {{ state.scopedApplications().length }}
         </span>
       </button>
       <button

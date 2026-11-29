@@ -263,6 +263,24 @@ import { FormTemplate } from '../form-templates/interfaces/form-template.interfa
                     class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                 </div>
 
+                <!-- Final outcome: what this stage means for the program -->
+                <div *ngIf="stage.type === 'final'">
+                  <label class="block text-xs font-medium text-gray-500 mb-1">Outcome</label>
+                  <select
+                    [(ngModel)]="stage.outcome"
+                    class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white
+                           focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    <option [ngValue]="undefined">No outcome</option>
+                    <option value="success">Success — approves the applicant as a member</option>
+                    <option value="failure">Failure — declines the applicant</option>
+                    <option value="neutral">Neutral — closes without a decision</option>
+                  </select>
+                  <p class="text-xs text-gray-400 mt-1">
+                    Reaching a success stage creates or links the company and activates its
+                    membership in this program cycle.
+                  </p>
+                </div>
+
                 <!-- Visible components -->
                 <div>
                   <label class="block text-xs font-medium text-gray-500 mb-2">

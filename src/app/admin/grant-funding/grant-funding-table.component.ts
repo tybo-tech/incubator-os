@@ -65,18 +65,13 @@ import { GrantFundingStateService } from './services/grant-funding-state.service
         <i class="fas fa-file-lines text-blue-400 text-xl"></i>
       </div>
       <h3 class="text-sm font-medium text-gray-900 mb-1">
-        {{ state.applications().length === 0 ? 'No applications yet' : 'No matching applications' }}
+        {{ state.scopedApplications().length === 0 ? 'No applications in this cycle yet' : 'No matching applications' }}
       </h3>
       <p class="text-sm text-gray-500 mb-5">
-        {{ state.applications().length === 0 ? 'Add the first application to get started.' : 'Try adjusting your search or filter.' }}
+        {{ state.scopedApplications().length === 0
+          ? 'Use Add Application to start a new record in ' + state.scopeLabel() + '.'
+          : 'Try adjusting your search or filter.' }}
       </p>
-      <button
-        *ngIf="state.applications().length === 0"
-        (click)="state.openCreateModal()"
-        class="px-5 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700"
-      >
-        Add First Application
-      </button>
     </div>
 
     <!-- Applications Table -->
@@ -179,7 +174,7 @@ import { GrantFundingStateService } from './services/grant-funding-state.service
         </table>
       </div>
       <div class="px-4 py-3 border-t border-gray-100 bg-gray-50 text-xs text-gray-500">
-        Showing {{ state.filtered().length }} of {{ state.applications().length }} applications
+        Showing {{ state.filtered().length }} of {{ state.scopedApplications().length }} applications
       </div>
     </div>
   `,

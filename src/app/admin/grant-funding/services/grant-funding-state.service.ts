@@ -2,7 +2,8 @@ import { Injectable, signal, computed } from '@angular/core';
 import { Router } from '@angular/router';
 import { GrantApplicationService } from './grant-application.service';
 import { WorkflowService } from './workflow.service';
-import { GrantApplication } from '../interfaces/grant-application.interfaces';
+import { GrantApplication, IWorkflowStage } from '../interfaces/grant-application.interfaces';
+import { GrantApplicationApiService, ScopeCycle, ScopeProgram } from './grant-application-api.service';
 import { ToastService } from '../../../services/toast.service';
 
 const STORAGE_KEY = 'grant-funding-filters';
@@ -15,6 +16,9 @@ interface FilterState {
   sortField: 'name' | 'turnover';
   sortDir: 'asc' | 'desc';
   searchQuery: string;
+  programId: number | null;
+  cycleId: number | null;
+  quarter: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -36,14 +40,18 @@ export class GrantFundingStateService {
   sortDir: 'asc' | 'desc' = 'asc';
   searchQuery = '';
 
+  // Program cycle scope. Every list, count and overview reads through here.
+  scopePrograms = signal<ScopeProgram[]>([]);
+  scopesLoaded = signal(false);
+  activeProgramId = signal<number | null>(null);
+  activeCycleId = signal<number | null>(null);
+  activeQuarter = signal<number | null>(null);
+
   selectedIds = signal<Set<number>>(new Set());
   showBulkModal = signal(false);
   isBulkProcessing = signal(false);
   bulkTargetStage = '';
   bulkNote = '';
-
-  showPromoteModal = signal(false);
-  promoteMode = signal<'import' | 'undo'>('import');
 
   selectedIdsArray = computed(() => Array.from(this.selectedIds()));
 
@@ -59,6 +67,7 @@ export class GrantFundingStateService {
 
   constructor(
     private grantService: GrantApplicationService,
+    private grantApi: GrantApplicationApiService,
     private router: Router,
     private toastService: ToastService,
     private workflowSvc: WorkflowService,
@@ -76,6 +85,9 @@ export class GrantFundingStateService {
       if (saved.sortField === 'name' || saved.sortField === 'turnover') this.sortField = saved.sortField;
       if (saved.sortDir === 'asc' || saved.sortDir === 'desc') this.sortDir = saved.sortDir;
       if (typeof saved.searchQuery === 'string') this.searchQuery = saved.searchQuery;
+      if (saved.programId === null || typeof saved.programId === 'number') this.activeProgramId.set(saved.programId);
+      if (saved.cycleId === null || typeof saved.cycleId === 'number') this.activeCycleId.set(saved.cycleId);
+      if (saved.quarter === null || typeof saved.quarter === 'number') this.activeQuarter.set(saved.quarter);
     } catch {
       localStorage.removeItem(STORAGE_KEY);
     }
@@ -91,6 +103,9 @@ export class GrantFundingStateService {
         sortField: this.sortField,
         sortDir: this.sortDir,
         searchQuery: this.searchQuery,
+        programId: this.activeProgramId(),
+        cycleId: this.activeCycleId(),
+        quarter: this.activeQuarter(),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -103,6 +118,135 @@ export class GrantFundingStateService {
     this.workflowSvc.loadWorkflowFromDB(this.WORKFLOW_ID).subscribe(() => {
       this.loadApplications();
     });
+    this.loadScopes();
+  }
+
+  /* -----------------------------------------------------------------------
+   * Program cycle scope
+   * -------------------------------------------------------------------- */
+
+  loadScopes(): void {
+    this.grantApi.getScopes().subscribe({
+      next: (payload) => {
+        this.scopePrograms.set(payload.programs ?? []);
+        this.scopesLoaded.set(true);
+        this.resolveScope();
+      },
+      error: () => {
+        // The list still works without the selector; every application is
+        // shown and the user can retry by reloading.
+        this.toastService.show('Could not load programs and cycles.', 'error');
+      },
+    });
+  }
+
+  activeProgram = computed<ScopeProgram | null>(
+    () => this.scopePrograms().find((program) => program.id === this.activeProgramId()) ?? null,
+  );
+
+  activeCycle = computed<ScopeCycle | null>(
+    () => this.activeProgram()?.cycles.find((cycle) => cycle.financial_year_id === this.activeCycleId()) ?? null,
+  );
+
+  cyclesForActiveProgram = computed<ScopeCycle[]>(
+    () => this.activeProgram()?.cycles ?? [],
+  );
+
+  /** "Funder · Program · FY 2026/27 · Q3" for the screen header. */
+  scopeLabel = computed<string>(() => {
+    const program = this.activeProgram();
+    if (!program) {
+      return 'All programs';
+    }
+
+    const parts = [program.client_name, program.name].filter(Boolean) as string[];
+    const cycle = this.activeCycle();
+    if (cycle) {
+      parts.push(cycle.label);
+    }
+    const quarter = this.activeQuarter();
+    parts.push(quarter ? `Q${quarter}` : 'Full year');
+
+    return parts.join(' · ');
+  });
+
+  /** Applications inside the selected program cycle, before text filters. */
+  scopedApplications = computed<GrantApplication[]>(() => {
+    const programId = this.activeProgramId();
+    const cycleId = this.activeCycleId();
+    const quarter = this.activeQuarter();
+
+    return this.applications().filter((application) => {
+      if (programId !== null && application.program_id !== programId) return false;
+      if (cycleId !== null && application.financial_year_id !== cycleId) return false;
+      if (quarter !== null && application.quarter !== quarter) return false;
+      return true;
+    });
+  });
+
+  selectProgram(programId: number | null): void {
+    this.activeProgramId.set(programId);
+    this.activeQuarter.set(null);
+
+    const program = this.scopePrograms().find((candidate) => candidate.id === programId) ?? null;
+    const cycles = program?.cycles ?? [];
+    const currentId = program?.current_period.financial_year_id ?? null;
+    const nextCycle =
+      cycles.find((cycle) => cycle.financial_year_id === currentId)
+      ?? cycles.find((cycle) => cycle.application_count > 0)
+      ?? cycles[0]
+      ?? null;
+
+    this.activeCycleId.set(nextCycle?.financial_year_id ?? null);
+    this.selectedIds.set(new Set());
+    this.applyFilter();
+  }
+
+  selectCycle(financialYearId: number | null): void {
+    this.activeCycleId.set(financialYearId);
+    this.activeQuarter.set(null);
+    this.selectedIds.set(new Set());
+    this.applyFilter();
+  }
+
+  selectQuarter(quarter: number | null): void {
+    this.activeQuarter.set(quarter);
+    this.selectedIds.set(new Set());
+    this.applyFilter();
+  }
+
+  /** Pick a valid saved scope, otherwise the program that actually has data. */
+  private resolveScope(): void {
+    const programs = this.scopePrograms();
+    if (programs.length === 0) {
+      this.activeProgramId.set(null);
+      this.activeCycleId.set(null);
+      return;
+    }
+
+    const savedProgram = programs.find((program) => program.id === this.activeProgramId()) ?? null;
+    const program = savedProgram ?? [...programs].sort(
+      (a, b) => this.applicationTotal(b) - this.applicationTotal(a),
+    )[0];
+
+    this.activeProgramId.set(program.id);
+
+    const cycles = program.cycles;
+    const savedCycle = cycles.find((cycle) => cycle.financial_year_id === this.activeCycleId()) ?? null;
+    const currentId = program.current_period.financial_year_id;
+    const cycle =
+      savedCycle
+      ?? cycles.find((candidate) => candidate.financial_year_id === currentId)
+      ?? cycles.find((candidate) => candidate.application_count > 0)
+      ?? cycles[0]
+      ?? null;
+
+    this.activeCycleId.set(cycle?.financial_year_id ?? null);
+    this.applyFilter();
+  }
+
+  private applicationTotal(program: ScopeProgram): number {
+    return program.cycles.reduce((total, cycle) => total + cycle.application_count, 0);
   }
 
   loadApplications(): void {
@@ -125,7 +269,7 @@ export class GrantFundingStateService {
   applyFilter(): void {
     this.persistFilters();
 
-    let list = this.applications();
+    let list = this.scopedApplications();
 
     if (this.searchQuery.trim()) {
       const q = this.searchQuery.toLowerCase();
@@ -195,15 +339,15 @@ export class GrantFundingStateService {
   }
 
   countHasTurnover(): number {
-    return this.applications().filter((a) => (a.data.bank_statement_grand_total ?? 0) > 0).length;
+    return this.scopedApplications().filter((a) => (a.data.bank_statement_grand_total ?? 0) > 0).length;
   }
 
   countHas12Months(): number {
-    return this.applications().filter((a) => (a.data.bank_statement_months ?? 0) >= 12).length;
+    return this.scopedApplications().filter((a) => (a.data.bank_statement_months ?? 0) >= 12).length;
   }
 
   countUnder1M(): number {
-    return this.applications().filter((a) => {
+    return this.scopedApplications().filter((a) => {
       const total = a.data.bank_statement_grand_total ?? 0;
       return total > 0 && total <= 1_000_000;
     }).length;
@@ -214,7 +358,39 @@ export class GrantFundingStateService {
   }
 
   stageCount(key: string): number {
-    return this.applications().filter((a) => a.data.status === key).length;
+    return this.scopedApplications().filter((a) => a.data.status === key).length;
+  }
+
+  /* -----------------------------------------------------------------------
+   * Outcome overview for the selected cycle
+   * -------------------------------------------------------------------- */
+
+  stageOf(application: GrantApplication): IWorkflowStage | null {
+    const workflow = this.workflowSvc.getWorkflow(application.data.workflow_id ?? this.WORKFLOW_ID);
+    return workflow.stages.find((stage) => stage.key === application.data.status) ?? null;
+  }
+
+  /** Success / failure / neutral, with the legacy approved/declined fallback. */
+  outcomeOf(application: GrantApplication): 'success' | 'failure' | 'neutral' | null {
+    const stage = this.stageOf(application);
+    if (!stage) return null;
+    if (stage.outcome) return stage.outcome;
+
+    if (stage.key === 'approved') return 'success';
+    if (stage.key === 'declined') return 'failure';
+
+    return null;
+  }
+
+  outcomeCount(outcome: 'success' | 'failure' | 'neutral'): number {
+    return this.scopedApplications().filter((a) => this.outcomeOf(a) === outcome).length;
+  }
+
+  openCount(): number {
+    return this.scopedApplications().filter((a) => {
+      const stage = this.stageOf(a);
+      return stage ? stage.type !== 'final' : true;
+    }).length;
   }
 
   statusLabel(status?: string): string {
@@ -274,7 +450,7 @@ export class GrantFundingStateService {
   onCreateSubmit(formData: any): void {
     if (!formData.company_name?.trim()) return;
 
-    const programId = Number(formData.program_id);
+    const programId = Number(formData.program_id) || this.activeProgramId() || 0;
     if (!programId) {
       this.toastService.show('Choose the program this application belongs to.', 'error');
       return;
@@ -294,6 +470,7 @@ export class GrantFundingStateService {
       next: (created) => {
         this.isCreating.set(false);
         this.closeCreateModal();
+        this.loadApplications();
         this.router.navigate(['/admin/grant-funding/applications', created.id, 'overview']);
       },
       error: (err) => {
@@ -350,15 +527,6 @@ export class GrantFundingStateService {
 
   closeBulkModal(): void {
     this.showBulkModal.set(false);
-  }
-
-  openPromoteModal(mode: 'import' | 'undo'): void {
-    this.promoteMode.set(mode);
-    this.showPromoteModal.set(true);
-  }
-
-  closePromoteModal(): void {
-    this.showPromoteModal.set(false);
   }
 
   executeBulkStageChange(): void {

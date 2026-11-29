@@ -259,8 +259,14 @@ occupants*, not the platform tenant. In the new system they are **occupants** or
 - **Company workspace** becomes: shared header + tabs grouped as
   *Diagnose · Plan · Execute · Measure*, each filtered by the scope bar. Legacy tabs
   are removed from navigation (code kept, per project rules).
-- **Applications** always open inside a program cycle: "Grant Funding 2026 · Q1 ·
-  Applied (96)". No orphan pool.
+- **Applications** always open inside a program cycle: "Grant Funding 2026 · FY 2026/27 ·
+  Q1 · Applied (96)". No orphan pool. **Implemented locally on 2026-11-29:** the header
+  selector is fed by `api/grant-applications/queries/list-scopes.php`, and the outcome
+  strip (Total / In progress / Approved / Declined / Closed other) plus every chip counts
+  inside the selected cycle. The manual "Promote to cohort" screen is gone; approval
+  creates the membership, so promotion is no longer an operator step. The applicant
+  header reads `queries/get-application-scope.php` and shows program, cycle, stage,
+  outcome and membership status.
 
 ---
 

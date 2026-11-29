@@ -1,71 +1,86 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, effect, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { GrantFundingStateService } from './services/grant-funding-state.service';
 import { CreateModalComponent, CreateModalConfig } from '../../shared/components';
-import { CategoryService } from '../../../services/category.service';
-import { ToastService } from '../../services/toast.service';
 
 @Component({
   selector: 'app-grant-funding-header',
   standalone: true,
-  imports: [CommonModule, CreateModalComponent],
+  imports: [CommonModule, FormsModule, CreateModalComponent],
   template: `
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
       <div>
         <h2 class="text-xl font-semibold text-gray-900">Applications</h2>
         <p class="text-sm text-gray-500 mt-1">
           Applications inside their program cycle, from intake to decision.
         </p>
       </div>
-      <div class="flex items-center gap-2 w-full sm:w-auto">
-        <button
-          (click)="state.openPromoteModal('import')"
-          class="px-3.5 py-2 border border-teal-300 text-teal-700 rounded-lg hover:bg-teal-50
-                 hover:border-teal-400 transition-colors flex items-center justify-center
-                 text-sm gap-2 flex-shrink-0"
-          title="Promote applicants to a cohort"
+
+      <button
+        (click)="addApplication()"
+        class="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700
+               transition-colors flex items-center justify-center text-sm font-medium"
+      >
+        <i class="fas fa-plus mr-2 text-xs"></i>
+        Add Application
+      </button>
+    </div>
+
+    <!-- Program cycle selector -->
+    <div class="flex flex-wrap items-end gap-3 mb-5">
+      <div class="flex flex-col gap-1">
+        <label class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Program</label>
+        <select
+          [ngModel]="state.activeProgramId()"
+          (ngModelChange)="state.selectProgram($event)"
+          class="min-w-[220px] px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-800
+                 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
         >
-          <i class="fas fa-arrow-up text-teal-600 text-xs"></i>
-          <span class="hidden sm:inline">Promote</span>
-        </button>
-        <button
-          (click)="state.openPromoteModal('undo')"
-          class="px-3.5 py-2 border border-red-300 text-red-700 rounded-lg hover:bg-red-50
-                 hover:border-red-400 transition-colors flex items-center justify-center
-                 text-sm gap-2 flex-shrink-0"
-          title="Undo last import from a cohort"
+          <option *ngFor="let program of state.scopePrograms()" [ngValue]="program.id">
+            {{ program.client_name ? program.client_name + ' — ' : '' }}{{ program.name }}
+          </option>
+        </select>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Cycle</label>
+        <select
+          [ngModel]="state.activeCycleId()"
+          (ngModelChange)="state.selectCycle($event)"
+          [disabled]="state.cyclesForActiveProgram().length === 0"
+          class="min-w-[150px] px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-800
+                 disabled:bg-gray-50 disabled:text-gray-400
+                 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
         >
-          <i class="fas fa-rotate-left text-red-600 text-xs"></i>
-          <span class="hidden sm:inline">Undo</span>
-        </button>
-        <button
-          (click)="state.showWorkflowSettings.set(true)"
-          class="px-3.5 py-2 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50
-                 hover:border-gray-400 transition-colors flex items-center justify-center
-                 text-sm gap-2 flex-shrink-0"
-          title="Manage workflow stages and transitions"
+          <option *ngIf="state.cyclesForActiveProgram().length === 0" [ngValue]="null">
+            No cycles yet
+          </option>
+          <option *ngFor="let cycle of state.cyclesForActiveProgram()" [ngValue]="cycle.financial_year_id">
+            {{ cycle.label }} ({{ cycle.application_count }})
+          </option>
+        </select>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Quarter</label>
+        <select
+          [ngModel]="state.activeQuarter()"
+          (ngModelChange)="state.selectQuarter($event)"
+          class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-800
+                 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
         >
-          <i class="fas fa-sliders text-gray-500 text-xs"></i>
-          <span class="hidden sm:inline">Workflow</span>
-        </button>
-        <button
-          (click)="state.goToReports()"
-          class="px-3.5 py-2 border border-teal-300 text-teal-700 rounded-lg hover:bg-teal-50
-                 hover:border-teal-400 transition-colors flex items-center justify-center
-                 text-sm gap-2 flex-shrink-0"
-          title="View grant funding reports and analytics"
-        >
-          <i class="fas fa-chart-bar text-teal-600 text-xs"></i>
-          <span class="hidden sm:inline">Reports</span>
-        </button>
-        <button
-          (click)="state.openCreateModal()"
-          class="flex-1 sm:flex-none px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700
-                 transition-colors flex items-center justify-center text-sm font-medium"
-        >
-          <i class="fas fa-plus mr-2 text-xs"></i>
-          Add Application
-        </button>
+          <option [ngValue]="null">Full year</option>
+          <option [ngValue]="1">Q1</option>
+          <option [ngValue]="2">Q2</option>
+          <option [ngValue]="3">Q3</option>
+          <option [ngValue]="4">Q4</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-2 pb-2 text-xs text-gray-500">
+        <i class="fas fa-layer-group text-gray-400"></i>
+        <span>{{ state.scopeLabel() }}</span>
       </div>
     </div>
 
@@ -79,11 +94,8 @@ import { ToastService } from '../../services/toast.service';
     </app-create-modal>
   `,
 })
-export class GrantFundingHeaderComponent implements OnInit {
+export class GrantFundingHeaderComponent {
   state = inject(GrantFundingStateService);
-
-  private categorySvc = inject(CategoryService);
-  private toast = inject(ToastService);
 
   /**
    * Kept as one object and mutated when programs arrive. Replacing it on every
@@ -117,15 +129,23 @@ export class GrantFundingHeaderComponent implements OnInit {
     ],
   };
 
-  ngOnInit(): void {
-    this.categorySvc.listCategories({ type: 'program', depth: 1 }).subscribe({
-      next: (programs) => {
-        const options = programs
-          .filter((program) => !!program.id)
-          .map((program) => ({ value: String(program.id), label: program.name }));
-        this.createModalConfig.fields[0].options = options;
-      },
-      error: () => this.toast.show('Failed to load programs.', 'error'),
+  constructor() {
+    // The scope endpoint already returns every program, so the modal reuses it.
+    effect(() => {
+      const options = this.state.scopePrograms().map((program) => ({
+        value: String(program.id),
+        label: program.client_name ? `${program.client_name} — ${program.name}` : program.name,
+      }));
+      this.createModalConfig.fields[0].options = options;
     });
+  }
+
+  /** New applications default to the program currently in scope. */
+  addApplication(): void {
+    const activeProgramId = this.state.activeProgramId();
+    this.createModalConfig.initialData = activeProgramId
+      ? { program_id: String(activeProgramId) }
+      : {};
+    this.state.openCreateModal();
   }
 }

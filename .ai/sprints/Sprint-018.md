@@ -103,25 +103,29 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
       existing `grant-2026` workflow (node 2019) is bound to program 24, calendar 1 and
       FY 2026/2027 via `tools/bind-workflow.php` (dry by default, JSON backup saved).
 - [x] Stage outcome: `outcome` added to final stages; `approved = success`,
-      `declined = failure`. The TypeScript contract now carries the optional field.
+      `declined = failure`. It is editable in the workflow settings screen for final
+      stages, and the TypeScript contract carries the optional field.
 - [x] New application form requires a program; the API rejects an application without
       one (`422 INVALID_SCOPE`) and stamps the program, calendar, financial year,
       quarter and period date server-side (`helpers/Scope.php`). The create modal lists
       the programs and the server owns the period.
-- [ ] Applications screen:
-      - program + cycle selector in the header (e.g. "South32 ESD · FY 2026/27 · Q3");
-      - status chips filtered by cycle;
-      - "Add application" carries the selected program;
-      - remove the "not yet assigned to a client or cohort" orphan messaging.
+- [x] Applications screen: program + cycle + quarter selector in the header, fed by
+      `queries/list-scopes.php` (programs, cycles, per-cycle counts, current period).
+      Chips, search, turnover toggles, price filters and the table all read through
+      `scopedApplications()`. "Add application" defaults to the program in scope. The
+      orphan-pool messaging is gone. Scope and filters persist in `localStorage`.
 - [x] Approval flow: `approved` → create/link `companies` row (if absent) → create or
       reactivate the membership with `program_id`, `financial_year_id`, `quarter`,
       `status = active` in the same transaction (`ApplicationPromoter`, used by the
-      stage-transition endpoint). The separate "Promote to cohort" step is now optional
-      grouping, not the gate. If the company or cohort cannot be resolved, the status
-      change is rolled back.
-- [ ] Applicant detail shows program, cycle, stage, outcome and membership status.
-- [ ] Program overview: counts by stage and outcome for the selected cycle
-      (applied / in review / approved / declined / withdrawn).
+      stage-transition endpoint). If the company or cohort cannot be resolved, the
+      status change is rolled back.
+- [x] Applicant detail: `queries/get-application-scope.php` supplies program, funder,
+      cycle, quarter, stage, outcome and membership; the shell shows them as chips and
+      marks success / dead end next to the stage badge.
+- [x] Program overview: Total, In progress, Approved, Declined and Closed other for the
+      selected cycle, above the status chips.
+- [x] Removed the "Promote to cohort" / "Undo import" UI. Approval creates the
+      membership now; the backend import/undo commands remain for legacy repair.
 
 ### Phase 2 — Company profile context (start, finish in 019)
 
