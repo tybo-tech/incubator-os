@@ -227,6 +227,28 @@ podman exec incubator-os-container php /var/www/html/tools/scope-self-test.php
 podman exec incubator-os-container php /var/www/html/tools/promote-approved-application.php --id=<id>
 ```
 
+### Program cleanup and quarter recompute
+
+Two one-off tools run after the backfill, both dry by default with `--apply` and a JSON
+backup outside the web root:
+
+```powershell
+podman exec incubator-os-container php /var/www/html/tools/cleanup-program-categories.php
+podman exec incubator-os-container php /var/www/html/tools/cleanup-program-categories.php --apply
+podman exec incubator-os-container php /var/www/html/tools/recompute-quarters.php
+podman exec incubator-os-container php /var/www/html/tools/recompute-quarters.php --apply
+```
+
+`cleanup-program-categories.php` renames `FY24 Cohort` to `Grant Funding 2024` (it owns a
+cohort and 39 memberships, so it is a program, not a mis-typed cohort) and reclassifies
+the two empty `FY26`/`FY26/27` programs as cohorts under `Grant Funding 2026`. Nothing is
+deleted.
+
+`recompute-quarters.php` derives every stored quarter from its own date with the
+configured calendar: 453 financial rows (308 changed, 9 previously null), 135
+memberships (134 changed; program 24 members take their application's cycle), and 342
+nodes (0 changed). A second dry run must report 0 changes.
+
 ---
 
 ## 8. Known gaps to close before production
@@ -237,7 +259,8 @@ podman exec incubator-os-container php /var/www/html/tools/promote-approved-appl
   no `financial_years` row yet (for example a newly created July–June calendar).
   Decide whether saving a calendar should generate its year rows.
 - The application backfill is a reproducible tool, not part of migration 30. It has run
-  locally; the quarter recompute for financial records is still outstanding.
+  locally, and the quarter recompute is done (0 changes on a second dry run). Production
+  still needs both runs.
 - Application #2237 was resolved locally with
   `tools/promote-approved-application.php` (company #900212, membership #1603). The
   same tool handles any future approved application that has no company or membership;

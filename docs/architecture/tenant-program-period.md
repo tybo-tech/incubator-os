@@ -275,12 +275,16 @@ occupants*, not the platform tenant. In the new system they are **occupants** or
 1. Every existing row gets `tenant_id = 1` (R-BTT ACESD).
 2. All 342 applications are assigned to a program by year of `created_at`, with the
    unmatchable ones going to a "Needs review" queue rather than being guessed.
-3. Existing `categories` programs are kept as-is for the first pass; duplicate/empty
-   ones (`FY24 Cohort`, `FY26 Cohort` typed as programs) are reclassified as cohorts
-   in a cleanup task, not silently deleted.
-4. `company_financials.quarter`, `financial_checkin.quarter` and any other stored
-   quarter is recomputed from `period_date` with the **configured** calendar
-   (tenant default March; program override where set).
+3. Existing `categories` programs are kept as-is for the first pass. **Resolved locally on
+   2026-11-29:** `FY24 Cohort` was not mistyped — it owns cohort 6 and 39 memberships, so
+   it was renamed `Grant Funding 2024`. The two empty programs `FY26 Cohort` and
+   `FY26/27 Cohort` became cohorts under `Grant Funding 2026`. Nothing was deleted.
+   `Maintenance Dashboard` (another client) was left alone pending evidence.
+4. `company_financials.quarter` and any other stored quarter is recomputed from
+   `period_date` with the **configured** calendar (tenant default March; program override
+   where set). **Applied locally on 2026-11-29:** 308 of 453 financial rows corrected,
+   9 nulls filled, 134 memberships given their cycle (program 24 members take the
+   application's cycle), 0 node changes. `tools/recompute-quarters.php` is idempotent.
 5. `financial_years.is_active` is corrected to FY 2026/2027.
 6. Legacy visits are imported with a source id for idempotent re-runs. Legacy
    walk-ins are not imported.

@@ -61,7 +61,14 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
       `tools/promote-approved-application.php` (links by registration or exact name
       before creating anything). Company #900212 created and membership #1603 activated
       in program 24, cohort 25.
-- [ ] Recompute every stored `quarter` from `period_date` using the configured calendar.
+- [x] Recompute every stored `quarter` from `period_date` using the configured calendar:
+      `tools/recompute-quarters.php` (dry by default, `--apply`, JSON backup). Applied
+      locally: 308 financial rows, 134 memberships (user cycle), 0 nodes (already
+      correct). Second dry run reports 0 changes. Program categories cleaned up with
+      `tools/cleanup-program-categories.php`: `FY24 Cohort` renamed
+      `Grant Funding 2024` (it owns 39 members, so it was not mistyped); `FY26 Cohort`
+      and `FY26/27 Cohort` reclassified as cohorts under `Grant Funding 2026`; nothing
+      deleted.
 - [x] Store the dry-run report under `docs/deployment/sprint-018-backfill-dry-run.md`
       (0 needs review, 0 real duplicates after ignoring "Nil" registrations).
 
