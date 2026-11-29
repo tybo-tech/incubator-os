@@ -49,8 +49,12 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
       `api-incubator-os/helpers/Settings.php` (program → tenant → default resolution).
 - [x] Self-test: `api-incubator-os/tools/period-self-test.php` — **35/35 pass** across
       Jan, Mar, Apr and Jul calendars, quarter boundaries and a leap day.
-- [ ] Add `tenant_id` to the remaining tables (`swot_items`, `gps_targets`,
-      `achievements`, form tables) — additive, separate migration.
+- [x] Add `tenant_id` to the remaining domain tables — migration
+      `2026-11-29-tenant-scope-remaining.sql` (run order #31). 28 stores: normalized
+      SWOT/GPS, achievements, forms, company accounts/financials/purchases, calendar
+      links, `session_*` and the migration audit tables. Applied locally; all existing
+      rows are tenant 1. Reference tables and tables scoped through a parent are
+      deliberately excluded (listed in the migration header).
 - [x] Backfill `program_id` + period on `grant_application` nodes. The intake date
       comes from the earliest `status_history` event, not `created_at` (all 342 were
       imported in one batch). Applied locally: 342 of 342 stamped with program 24
@@ -87,9 +91,11 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
       (`admin/settings/settings-page.component.ts`), route `/admin/settings`, nav item.
 - [x] End-to-end UI test: create a July–June calendar, override program 24, preview
       `2026-09-15` → Q1, reset to inherit → Q3, delete the test calendar.
-- [ ] Generate `financial_years` rows when a calendar is created, so a program on a
-      new calendar has a year record immediately.
-- [ ] Backfill dry run (applications → program/cycle, quarter recompute).
+- [x] Generate `financial_years` rows when a calendar is created — `save-calendar.php`
+      calls `Settings::ensureFinancialYears` for the current year ±3/+5, so a program on
+      a new calendar has a year record immediately.
+- [x] Backfill dry run (applications → program/cycle, quarter recompute) — report at
+      `docs/deployment/sprint-018-backfill-dry-run.md`; applied and verified.
 
 ### Phase 0c — Settings UI redesign (shipped local)
 
@@ -147,6 +153,10 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
       `action_items`. When the normalized totals are zero, the cards are replaced by an
       amber banner ("legacy data not migrated", with links to the Legacy tabs) or a
       neutral "no strategy data yet" state, instead of misleading zeros.
+- [x] Legacy strategy migration: previewed then applied for companies 1, 11, 20, 22 and
+      26 — 4 SWOT analyses / 34 items and 4 GPS groups / 29 targets, 0 errors, 38
+      autosave duplicates skipped. Second preview reports 0 created. Legacy nodes and
+      `action_items` are retained as the archive.
 
 ---
 

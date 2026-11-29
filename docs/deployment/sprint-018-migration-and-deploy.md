@@ -13,6 +13,7 @@ configuration screens. Keep it current as more of Sprint 018 lands.
 | Area | Artefact | State |
 | --- | --- | --- |
 | Schema | `api-incubator-os/migrations/2026-11-29-tenant-program-period.sql` | Applied to local Docker MySQL |
+| Schema | `api-incubator-os/migrations/2026-11-29-tenant-scope-remaining.sql` (run order #31) | Applied to local Docker MySQL |
 | Period maths | `api-incubator-os/helpers/Period.php` | 35 self-test checks pass |
 | Resolution | `api-incubator-os/helpers/Settings.php` | Program → tenant → default |
 | Settings API | `api-incubator-os/api/settings/` (`get`, `save-tenant`, `save-calendar`, `delete-calendar`, `save-program`, `preview-period`) | Tested with a live session |
@@ -48,6 +49,22 @@ It deliberately does **not**:
 - move files or data;
 - create visitors or facilities tables (Sprint 019–020).
 
+### Tenant scoping for the remaining domain tables (run order #31)
+
+`2026-11-29-tenant-scope-remaining.sql` adds `tenant_id INT NOT NULL DEFAULT 1` plus
+an index to 28 stores that sit beside the core tables: normalized SWOT/GPS,
+achievements, forms, company accounts/financials/purchases, calendar links, all
+`session_*` tables and the migration audit tables. Existing rows become tenant 1.
+It is additive and changes no behaviour.
+
+Deliberately excluded: `tenants` (root), `financial_years` (scoped through its
+calendar), `program_settings` (scoped through its program), `password_reset_tokens`
+(scoped through its user), and the shared reference tables (`industries`,
+`cost_categories`, `financial_categories`, `metric_*`).
+
+Rollback is `ALTER TABLE ... DROP COLUMN tenant_id` for the 28 tables (or restore the
+backup). No data is rewritten.
+
 ---
 
 ## 3. Local apply (already done)
@@ -55,6 +72,8 @@ It deliberately does **not**:
 ```powershell
 podman cp api-incubator-os/migrations/2026-11-29-tenant-program-period.sql incubator-os-mysql-container:/tmp/mig30.sql
 podman exec incubator-os-mysql-container sh -c "mysql -udocker -pdocker incubator_os < /tmp/mig30.sql"
+podman cp api-incubator-os/migrations/2026-11-29-tenant-scope-remaining.sql incubator-os-mysql-container:/tmp/mig31.sql
+podman exec incubator-os-mysql-container sh -c "mysql -udocker -pdocker incubator_os < /tmp/mig31.sql"
 podman exec incubator-os-container php /var/www/html/tools/period-self-test.php
 ```
 
@@ -93,6 +112,7 @@ Backend first, because the new frontend calls it.
 1. **Database**
    - Open cPanel → phpMyAdmin → select the production database.
    - Import `2026-11-29-tenant-program-period.sql`.
+   - Import `2026-11-29-tenant-scope-remaining.sql`.
    - Run the verification queries in section 6 before continuing.
 2. **PHP files** (FileZilla, backend doc root)
    - `helpers/Period.php`
@@ -224,6 +244,7 @@ Run both checks on the server after deploying:
 
 ```powershell
 podman exec incubator-os-container php /var/www/html/tools/scope-self-test.php
+podman exec incubator-os-container php /var/www/html/tools/tenant-scope-check.php
 podman exec incubator-os-container php /var/www/html/tools/promote-approved-application.php --id=<id>
 ```
 
@@ -248,6 +269,26 @@ deleted.
 configured calendar: 453 financial rows (308 changed, 9 previously null), 135
 memberships (134 changed; program 24 members take their application's cycle), and 342
 nodes (0 changed). A second dry run must report 0 changes.
+
+### Legacy normalized migration
+
+The existing migrator (`api-nodes/imports/normalized-migrate-cli.php`) was previewed and
+then applied locally for the five companies that still had legacy strategy data
+(1, 11, 20, 22, 26):
+
+```powershell
+podman exec incubator-os-container php /var/www/html/api-nodes/imports/normalized-migrate-cli.php --action=preview --companyIds=1,11,20,22,26
+podman exec incubator-os-container php /var/www/html/api-nodes/imports/normalized-migrate-cli.php --action=migrate --companyIds=1,11,20,22,26 --dryRun=0
+```
+
+Result: 4 SWOT analyses and 34 items; 4 GPS groups and 29 targets with 29 sources;
+0 errors. Company 11 had 38 autosave duplicates — only the latest node per company was
+migrated. A second preview reports 0 created, so the run is idempotent. Legacy nodes and
+`action_items` are retained as the archive. Rollback for those companies:
+
+```powershell
+podman exec incubator-os-container php /var/www/html/api-nodes/imports/normalized-migrate-cli.php --action=clear --companyIds=1,11,20,22,26
+```
 
 ---
 
