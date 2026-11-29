@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, signal, computed } from '@angular/core';
+import { Component, Input, Output, EventEmitter, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../interfaces/grant-application.interfaces';
 import { GrantApplicationApiService } from '../../services/grant-application-api.service';
 import { WorkflowService } from '../../services/workflow.service';
+import { ToastService } from '../../../../services/toast.service';
 
 @Component({
   selector: 'app-stage-actions',
@@ -220,6 +221,8 @@ export class ApplicantStageActionsComponent {
     public workflowSvc: WorkflowService,
   ) {}
 
+  private toast = inject(ToastService);
+
   requestTransition(actionKey: string): void {
     this.actionNote = '';
     this.reviewedBy = '';
@@ -285,10 +288,26 @@ export class ApplicantStageActionsComponent {
     this.api.updateApplication(this.applicantId, patch).subscribe({
       next: node => {
         this.isSaving.set(false);
+
+        const promotion = (node as any)?.promotion;
+        if (promotion) {
+          this.toast.show(
+            `Approved. Company ${promotion.created_company ? 'created' : 'linked'} and membership #${promotion.membership_id} activated in ${promotion.program_name}.`,
+            'success',
+          );
+        }
+
         this.dataUpdated.emit(node.data);
         onSuccess?.();
       },
-      error: () => this.isSaving.set(false),
+      error: (err) => {
+        this.isSaving.set(false);
+        this.confirmAction.set(null);
+        this.toast.show(
+          err?.error?.error ?? 'Could not move this application. Nothing was changed.',
+          'error',
+        );
+      },
     });
   }
 }

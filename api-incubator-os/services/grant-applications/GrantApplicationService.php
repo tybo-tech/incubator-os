@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/ApplicationPromoter.php';
+
 class GrantApplicationService
 {
     private Node $node;
@@ -67,8 +69,106 @@ class GrantApplicationService
         if (!$existing) {
             throw new InvalidArgumentException("Application not found: $applicantId");
         }
-        $merged = array_merge($this->toArray($existing['data']), $patch);
-        return $this->node->update($applicantId, $merged);
+
+        $current = $this->toArray($existing['data']);
+        $merged = array_merge($current, $patch);
+
+        $workflowId = (string) ($merged['workflow_id'] ?? '');
+        $targetStatus = (string) ($patch['status'] ?? '');
+        $enteringSuccess = $targetStatus !== ''
+            && $targetStatus !== (string) ($current['status'] ?? '')
+            && $this->stageOutcome($workflowId, $targetStatus) === 'success';
+
+        // An application approved before this rule existed may already be in a
+        // success stage but still have no company. Heal it on the next write.
+        $needsPromotion = $enteringSuccess
+            || ($this->stageOutcome($workflowId, (string) ($current['status'] ?? '')) === 'success'
+                && (int) ($existing['company_id'] ?? 0) === 0);
+
+        $connection = $this->node->getConnection();
+        $ownsTransaction = !$connection->inTransaction();
+
+        if ($ownsTransaction) {
+            $connection->beginTransaction();
+        }
+
+        try {
+            $promotion = null;
+
+            if ($needsPromotion) {
+                // Approval is the only door into a program membership. If the
+                // company or cohort cannot be resolved, the status change is
+                // rolled back with it rather than leaving a half-approved record.
+                $promotion = (new ApplicationPromoter($connection))->promote(
+                    $applicantId,
+                    isset($patch['cohort_id']) ? (int) $patch['cohort_id'] : null
+                );
+            }
+
+            $result = $this->node->update($applicantId, $merged);
+
+            if ($ownsTransaction) {
+                $connection->commit();
+            }
+        } catch (Throwable $exception) {
+            if ($ownsTransaction && $connection->inTransaction()) {
+                $connection->rollBack();
+            }
+            throw $exception;
+        }
+
+        if ($promotion !== null) {
+            $result['promotion'] = $promotion;
+        }
+
+        return $result;
+    }
+
+    /**
+     * The configured meaning of a workflow stage.
+     *
+     * `outcome` is part of the workflow definition: success closes an
+     * application as approved, failure closes it as declined. Workflows saved
+     * before outcomes existed fall back to the stage key so old data still
+     * behaves correctly.
+     */
+    private function stageOutcome(string $workflowId, string $stageKey): ?string
+    {
+        if ($stageKey === '') {
+            return null;
+        }
+
+        if ($workflowId !== '') {
+            foreach ($this->node->getByType('grant_workflow') as $workflow) {
+                $definition = $this->toArray($workflow['data']);
+                if ((string) ($definition['id'] ?? '') !== $workflowId) {
+                    continue;
+                }
+
+                foreach (($definition['stages'] ?? []) as $stage) {
+                    if ((string) ($stage['key'] ?? '') !== $stageKey) {
+                        continue;
+                    }
+
+                    return array_key_exists('outcome', $stage)
+                        ? (string) $stage['outcome']
+                        : $this->legacyOutcome($stageKey);
+                }
+
+                return null;
+            }
+        }
+
+        return $this->legacyOutcome($stageKey);
+    }
+
+    private function legacyOutcome(string $stageKey): ?string
+    {
+        return match ($stageKey) {
+            'approved' => 'success',
+            'declined' => 'failure',
+            default => null,
+        };
     }
 
     /**

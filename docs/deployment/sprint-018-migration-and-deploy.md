@@ -205,6 +205,28 @@ That sets the workflow node's `program_id`, `fiscal_calendar_id` and
 `declined = failure`). It is idempotent and writes a JSON backup outside the web root.
 `--unbind` reverses it.
 
+### Scope enforcement and approval
+
+This is code, not a separate migration step, but it depends on migration 30:
+
+- `api-nodes/node/add-node.php` now resolves `helpers/Scope.php` for every write. A
+  `grant_application` without `program_id` is rejected with **422** and nothing is
+  created. Deploy the backend **after** migration 30 and the backfill; before that,
+  every new application write will fail its scope check.
+- `api/grant-applications/commands/update-application.php` promotes an approved
+  application in the same transaction: company linked or created, membership active in
+  the program, cohort and period. If the company or cohort cannot be resolved, the
+  response is **422** and the status is unchanged.
+- Auto-create follows the tenant setting `application_auto_company`. Set it to `0` if
+  approvals must only ever link existing companies.
+
+Run both checks on the server after deploying:
+
+```powershell
+podman exec incubator-os-container php /var/www/html/tools/scope-self-test.php
+podman exec incubator-os-container php /var/www/html/tools/promote-approved-application.php --id=<id>
+```
+
 ---
 
 ## 8. Known gaps to close before production

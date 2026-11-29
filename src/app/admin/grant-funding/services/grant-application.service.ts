@@ -27,10 +27,18 @@ export class GrantApplicationService {
     return this.nodeService.getNodeById(id) as Observable<GrantApplication>;
   }
 
-  createApplication(data: IGrantApplicationData): Observable<GrantApplication> {
+  createApplication(
+    data: IGrantApplicationData,
+    programId?: number | null,
+    periodDate?: string | null,
+  ): Observable<GrantApplication> {
     const now = new Date().toISOString();
     const node: GrantApplication = {
       type: GRANT_NODE_TYPES.APPLICATION,
+      // Server resolves the calendar, financial year and quarter from this
+      // program and the intake date. The browser never sends those itself.
+      program_id: programId ?? null,
+      period_date: periodDate ?? now.slice(0, 10),
       data: {
         ...data,
         workflow_id: data.workflow_id ?? 'grant-2026',

@@ -41,19 +41,24 @@ class Node
         $this->update($id, $data);
     }
 
-    public function add($type, $data, $companyId = null, $parentId = null, $createdBy = null, $submittedByName = null)
+    public function add($type, $data, $companyId = null, $parentId = null, $createdBy = null, $submittedByName = null, array $scope = [])
     {
-        $query = "INSERT INTO nodes (type, company_id, data, parent_id, created_by, updated_by, submitted_by_name) VALUES (?, ?, ?, ?, ?, ?, ?)";
+        $columns = ['type', 'company_id', 'data', 'parent_id', 'created_by', 'updated_by', 'submitted_by_name'];
+        $values = [$type, $companyId, json_encode($data), $parentId, $createdBy, $createdBy, $submittedByName];
+
+        // Program scope columns are only written when resolved, so node types
+        // outside a program keep working before and after migration 30.
+        foreach (['program_id', 'fiscal_calendar_id', 'financial_year_id', 'quarter', 'period_date'] as $column) {
+            if (array_key_exists($column, $scope)) {
+                $columns[] = $column;
+                $values[] = $scope[$column];
+            }
+        }
+
+        $query = 'INSERT INTO nodes (' . implode(', ', $columns) . ') VALUES ('
+            . implode(', ', array_fill(0, count($columns), '?')) . ')';
         $stmt = $this->conn->prepare($query);
-        $stmt->execute([
-            $type,
-            $companyId,
-            json_encode($data),
-            $parentId,
-            $createdBy,
-            $createdBy,
-            $submittedByName
-        ]);
+        $stmt->execute($values);
 
         $id = $this->conn->lastInsertId();
 

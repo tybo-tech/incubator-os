@@ -16,6 +16,29 @@ final class Settings
     /** @var array<int, array<string, mixed>> */
     private static array $calendarCache = [];
 
+    private static ?int $tenantId = null;
+
+    /**
+     * The tenant every request currently belongs to.
+     *
+     * Tenancy is not carried by the session yet, so the first active tenant is
+     * the default. When sign-in starts returning a tenant, only this method
+     * changes: every calendar and period lookup already goes through it.
+     */
+    public static function tenantId(PDO $db): int
+    {
+        if (self::$tenantId !== null) {
+            return self::$tenantId;
+        }
+
+        $id = $db->query("SELECT id FROM tenants WHERE status = 'active' ORDER BY id LIMIT 1")
+            ->fetchColumn();
+
+        self::$tenantId = $id === false ? 1 : (int) $id;
+
+        return self::$tenantId;
+    }
+
     /**
      * The effective fiscal calendar for a tenant, optionally overridden by a
      * program. Returns the Default calendar when nothing is configured.

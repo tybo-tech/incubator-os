@@ -126,6 +126,16 @@ interface Scope {
 Defaults come from the user's last choice (persisted per user), falling back to the
 current FY and quarter. The scope is visible in the shell at all times.
 
+**Write-time enforcement, implemented locally on 2026-11-29.** The browser shows a
+program picker; the server decides the period. `helpers/Scope.php` resolves
+`program_id → calendar → financial year → quarter → period_date` from the payload and
+the intake date, and `api-nodes/node/add-node.php` writes those columns. A
+`grant_application` without a program is rejected with `422 INVALID_SCOPE` and is never
+stored as an orphan. Node types outside a program are written unchanged. Tenant
+resolution lives in `Settings::tenantId()`: the first active tenant until sign-in
+carries a tenant. `tools/scope-self-test.php` proves rejection, stamping and the
+approval transaction, and rolls everything back.
+
 ---
 
 ## 4. Program membership
@@ -180,6 +190,14 @@ program 24, calendar 1 and financial year 8, and its final stages carry
 `approved = success` and `declined = failure`. The change is made by
 `api-incubator-os/tools/bind-workflow.php` (dry by default, JSON backup written outside
 the web root) and reversed with `--unbind`.
+
+**Approval is the only promotion.** `services/grant-applications/GrantApplicationService`
+checks the target stage's outcome; `ApplicationPromoter` then links the company (already
+linked → registration → exact name → create, when the tenant allows it) and creates or
+reactivates the membership in the application's program, cohort and period. Both happen
+in one transaction with the status change: if the company or cohort cannot be resolved,
+nothing is written. `tools/promote-approved-application.php` uses the same service for
+repairs.
 
 ---
 

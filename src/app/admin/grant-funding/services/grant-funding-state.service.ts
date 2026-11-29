@@ -273,6 +273,13 @@ export class GrantFundingStateService {
 
   onCreateSubmit(formData: any): void {
     if (!formData.company_name?.trim()) return;
+
+    const programId = Number(formData.program_id);
+    if (!programId) {
+      this.toastService.show('Choose the program this application belongs to.', 'error');
+      return;
+    }
+
     this.isCreating.set(true);
 
     const wf = this.workflowSvc.getWorkflow(this.WORKFLOW_ID);
@@ -283,15 +290,18 @@ export class GrantFundingStateService {
       registration_number: formData.registration_number?.trim() || undefined,
       status: initialStatus,
       workflow_id: this.WORKFLOW_ID,
-    }).subscribe({
+    }, programId).subscribe({
       next: (created) => {
         this.isCreating.set(false);
         this.closeCreateModal();
         this.router.navigate(['/admin/grant-funding/applications', created.id, 'overview']);
       },
-      error: () => {
+      error: (err) => {
         this.isCreating.set(false);
-        this.toastService.show('Failed to create application.', 'error');
+        this.toastService.show(
+          err?.error?.error ?? 'Failed to create application.',
+          'error',
+        );
       },
     });
   }

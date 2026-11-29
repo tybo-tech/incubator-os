@@ -104,17 +104,21 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
       FY 2026/2027 via `tools/bind-workflow.php` (dry by default, JSON backup saved).
 - [x] Stage outcome: `outcome` added to final stages; `approved = success`,
       `declined = failure`. The TypeScript contract now carries the optional field.
-- [ ] New application form requires `program_id` + cycle; the API rejects an application
-      without them.
+- [x] New application form requires a program; the API rejects an application without
+      one (`422 INVALID_SCOPE`) and stamps the program, calendar, financial year,
+      quarter and period date server-side (`helpers/Scope.php`). The create modal lists
+      the programs and the server owns the period.
 - [ ] Applications screen:
       - program + cycle selector in the header (e.g. "South32 ESD · FY 2026/27 · Q3");
       - status chips filtered by cycle;
       - "Add application" carries the selected program;
       - remove the "not yet assigned to a client or cohort" orphan messaging.
-- [ ] Approval flow: `approved` → create/link `companies` row (if absent) → create
-      membership row with `program_id`, `financial_year_id`, `quarter`, `status = active`
-      in the same transaction. The separate "Promote to cohort" step becomes optional
-      grouping, not the gate.
+- [x] Approval flow: `approved` → create/link `companies` row (if absent) → create or
+      reactivate the membership with `program_id`, `financial_year_id`, `quarter`,
+      `status = active` in the same transaction (`ApplicationPromoter`, used by the
+      stage-transition endpoint). The separate "Promote to cohort" step is now optional
+      grouping, not the gate. If the company or cohort cannot be resolved, the status
+      change is rolled back.
 - [ ] Applicant detail shows program, cycle, stage, outcome and membership status.
 - [ ] Program overview: counts by stage and outcome for the selected cycle
       (applied / in review / approved / declined / withdrawn).

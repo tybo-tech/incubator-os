@@ -1,7 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GrantFundingStateService } from './services/grant-funding-state.service';
 import { CreateModalComponent, CreateModalConfig } from '../../shared/components';
+import { CategoryService } from '../../../services/category.service';
+import { ToastService } from '../../services/toast.service';
 
 @Component({
   selector: 'app-grant-funding-header',
@@ -12,7 +14,7 @@ import { CreateModalComponent, CreateModalConfig } from '../../shared/components
       <div>
         <h2 class="text-xl font-semibold text-gray-900">Applications</h2>
         <p class="text-sm text-gray-500 mt-1">
-          Applicants not yet assigned to a client or cohort — pending qualification.
+          Applications inside their program cycle, from intake to decision.
         </p>
       </div>
       <div class="flex items-center gap-2 w-full sm:w-auto">
@@ -77,13 +79,28 @@ import { CreateModalComponent, CreateModalConfig } from '../../shared/components
     </app-create-modal>
   `,
 })
-export class GrantFundingHeaderComponent {
+export class GrantFundingHeaderComponent implements OnInit {
   state = inject(GrantFundingStateService);
 
+  private categorySvc = inject(CategoryService);
+  private toast = inject(ToastService);
+
+  /**
+   * Kept as one object and mutated when programs arrive. Replacing it on every
+   * change detection would make the modal reset the form while the user types.
+   */
   createModalConfig: CreateModalConfig = {
     title: 'New Grant Application',
     submitLabel: 'Create & Open',
     fields: [
+      {
+        key: 'program_id',
+        label: 'Program',
+        type: 'select',
+        placeholder: 'Select the program',
+        required: true,
+        options: [],
+      },
       {
         key: 'company_name',
         label: 'Company Name',
@@ -99,4 +116,16 @@ export class GrantFundingHeaderComponent {
       },
     ],
   };
+
+  ngOnInit(): void {
+    this.categorySvc.listCategories({ type: 'program', depth: 1 }).subscribe({
+      next: (programs) => {
+        const options = programs
+          .filter((program) => !!program.id)
+          .map((program) => ({ value: String(program.id), label: program.name }));
+        this.createModalConfig.fields[0].options = options;
+      },
+      error: () => this.toast.show('Failed to load programs.', 'error'),
+    });
+  }
 }

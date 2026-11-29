@@ -19,7 +19,15 @@ try {
     $service = new GrantApplicationService(new Node($db));
     $result = $service->updateApplication($applicantId, $patch);
     echo json_encode($result);
-} catch (Exception $e) {
+} catch (InvalidArgumentException $e) {
+    // A stage change that cannot promote the application is a conflict with
+    // the current data, not a malformed request. Nothing was written.
+    http_response_code(422);
+    echo json_encode([
+        'error' => $e->getMessage(),
+        'code' => 'APPROVAL_BLOCKED',
+    ]);
+} catch (Throwable $e) {
     http_response_code(400);
     echo json_encode(['error' => $e->getMessage()]);
 }
