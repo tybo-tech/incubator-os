@@ -3,6 +3,7 @@ import { Router, RouterOutlet, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { filter } from 'rxjs';
 import { NavComponent } from "../nav/nav.component";
+import { AppIconComponent } from '../../shared/components/app-icon/app-icon';
 import { GlobalTaskModalComponent } from '../tasks/global-task-modal.component';
 import { Task } from '../../../models/business.models';
 import { INode } from '../../../models/schema';
@@ -11,7 +12,7 @@ import { ActivityLogStateService } from '../../services/activity-log-state.servi
 
 @Component({
   selector: 'app-app-shell',
-  imports: [RouterOutlet, CommonModule, NavComponent, GlobalTaskModalComponent],
+  imports: [RouterOutlet, CommonModule, NavComponent, GlobalTaskModalComponent, AppIconComponent],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.scss'
 })

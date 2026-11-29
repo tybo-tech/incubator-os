@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, Router } from '@angular/router';
 import { AuthService } from '../../auth/auth.service';
 import { ActivityLogStateService } from '../../services/activity-log-state.service';
+import { AppIconComponent, AppIconName } from '../../shared/components/app-icon/app-icon';
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
 interface NavItem {
-  icon: string;
+  icon: AppIconName;
   label: string;
   route: string;
   badge?: string;
@@ -15,7 +16,7 @@ interface NavItem {
 
 @Component({
   selector: 'app-nav',
-  imports: [CommonModule, RouterLink, RouterLinkActive],
+  imports: [CommonModule, RouterLink, RouterLinkActive, AppIconComponent],
   templateUrl: './nav.component.html',
   styleUrl: './nav.component.scss'
 })
@@ -26,21 +27,32 @@ export class NavComponent implements OnInit {
 
   private logSvc = inject(ActivityLogStateService);
 
+  readonly userInitials = (): string => {
+    const user = this.auth.currentUser();
+    const name = (user?.full_name || user?.username || 'User').trim();
+    return name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map(part => part.charAt(0).toUpperCase())
+      .join('');
+  };
+
   constructor(public auth: AuthService, private router: Router) {}
 
   navItems: NavItem[] = [
-    { icon: 'fa-gauge-high', label: 'Overview', route: '/' },
-    { icon: 'fa-hand-holding-dollar', label: 'Grant Funding', route: '/admin/grant-funding' },
-    { icon: 'fa-building', label: 'All Companies', route: '/companies' },
-    { icon: 'fa-list-check', label: 'Tasks', route: '/tasks' },
-    { icon: 'fa-calendar-days', label: 'Calendar', route: '/calendar' },
-    { icon: 'fa-id-card', label: 'Visitors', route: '/visitors' },
-    { icon: 'fa-industry', label: 'Industries', route: '/industries' },
-    { icon: 'fa-users', label: 'Users', route: '/users' },
-    { icon: 'fa-file-invoice', label: 'Form Templates', route: '/admin/form-templates' },
-    { icon: 'fa-diagram-project', label: 'Project Management', route: '/projects' },
-    { icon: 'fa-clock-rotate-left', label: 'Activity Log', route: '/activity-log' },
-    { icon: 'fa-screwdriver-wrench', label: 'Tools', route: '/admin/tools' },
+    { icon: 'squares-2x2', label: 'Overview', route: '/' },
+    { icon: 'banknotes', label: 'Grant Funding', route: '/admin/grant-funding' },
+    { icon: 'building-office', label: 'All Companies', route: '/companies' },
+    { icon: 'clipboard-document-check', label: 'Tasks', route: '/tasks' },
+    { icon: 'calendar-days', label: 'Calendar', route: '/calendar' },
+    { icon: 'identification', label: 'Visitors', route: '/visitors' },
+    { icon: 'factory', label: 'Industries', route: '/industries' },
+    { icon: 'users', label: 'Users', route: '/users' },
+    { icon: 'clipboard-document-list', label: 'Form Templates', route: '/admin/form-templates' },
+    { icon: 'rectangle-group', label: 'Project Management', route: '/projects' },
+    { icon: 'arrow-path', label: 'Activity Log', route: '/activity-log' },
+    { icon: 'cog-6-tooth', label: 'Settings', route: '/admin/settings' },
+    { icon: 'wrench-screwdriver', label: 'Tools', route: '/admin/tools' },
   ];
 
   ngOnInit() {

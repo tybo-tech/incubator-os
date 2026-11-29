@@ -1,0 +1,19 @@
+:host {
+  display: block;
+}
+
+.nav-link {
+  .nav-icon {
+    color: #64748b; // slate-500
+    transition: color 150ms ease-in-out;
+  }
+
+  &:hover .nav-icon,
+  &:focus-visible .nav-icon {
+    color: #0f172a; // slate-900
+  }
+
+  &.nav-link-active .nav-icon {
+    color: #2563eb; // blue-600
+  }
+}

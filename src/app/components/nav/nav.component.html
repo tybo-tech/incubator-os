@@ -1,52 +1,64 @@
 <aside
   [ngClass]="isCollapsed ? 'w-16' : 'w-64'"
-  class="bg-slate-900 text-white flex flex-col h-screen transition-all duration-300 ease-in-out overflow-hidden">
+  class="bg-white border-r border-slate-200/80 text-slate-700 flex flex-col h-screen transition-all duration-300 ease-in-out overflow-hidden">
 
   <!-- Logo / Brand Header -->
-  <div class="border-b border-slate-700 flex items-center h-16 px-3 flex-shrink-0"
+  <div class="border-b border-slate-100 flex items-center h-16 px-3 flex-shrink-0"
        [class.justify-between]="!isCollapsed"
        [class.justify-center]="isCollapsed">
 
-    <div class="flex items-center min-w-0" [class.space-x-3]="!isCollapsed">
-      <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center flex-shrink-0">
-        <i class="fas fa-building text-white text-sm"></i>
+    <div *ngIf="!isCollapsed" class="flex items-center min-w-0 gap-3">
+      <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center flex-shrink-0 text-white shadow-sm shadow-blue-500/20">
+        <app-icon name="building-office" class="text-base"></app-icon>
       </div>
-      <span *ngIf="!isCollapsed" class="text-lg font-semibold whitespace-nowrap">incubator-os</span>
+      <span class="text-lg font-semibold whitespace-nowrap text-slate-900">incubator-os</span>
     </div>
 
-    <!-- Desktop collapse toggle -->
-    <button (click)="toggleCollapse()"
-            [title]="isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-            class="hidden md:flex items-center justify-center w-7 h-7 rounded-md text-slate-400 hover:text-white hover:bg-slate-700 transition-colors flex-shrink-0">
-      <i [class]="isCollapsed ? 'fas fa-angles-right text-sm' : 'fas fa-angles-left text-sm'"></i>
+    <!-- Collapse / expand toggle (the brand tile becomes the expand control when collapsed) -->
+    <button *ngIf="isCollapsed"
+            (click)="toggleCollapse()"
+            type="button"
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            class="hidden md:flex w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg items-center justify-center flex-shrink-0 text-white shadow-sm shadow-blue-500/20 transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+      <app-icon name="chevron-double-right" class="text-sm"></app-icon>
+    </button>
+
+    <button *ngIf="!isCollapsed"
+            (click)="toggleCollapse()"
+            type="button"
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+            class="hidden md:flex items-center justify-center w-7 h-7 rounded-md text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+      <app-icon name="chevron-double-left" class="text-sm"></app-icon>
     </button>
   </div>
 
   <!-- Search Bar (visible only when expanded, hidden on mobile) -->
-  <div *ngIf="!isCollapsed" class="hidden md:block p-4 flex-shrink-0">
+  <div *ngIf="!isCollapsed" class="hidden md:block px-4 pt-4 pb-3 flex-shrink-0">
     <div class="relative">
-      <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+      <app-icon name="magnifying-glass"
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></app-icon>
       <input type="text" placeholder="Search"
-        class="w-full bg-slate-800 border border-slate-700 rounded-lg pl-10 pr-4 py-2 text-sm
-               focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
-               placeholder-slate-400"/>
+        class="w-full bg-slate-50 border border-slate-200 rounded-lg pl-10 pr-4 py-2 text-sm text-slate-900
+               placeholder-slate-400 transition-colors
+               focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/30 focus:border-blue-300"/>
     </div>
   </div>
 
   <!-- Navigation Menu -->
   <nav class="flex-1 pb-4 overflow-y-auto"
-       [ngClass]="isCollapsed ? 'px-2 pt-3' : 'px-3 md:px-4'">
-    <ul class="space-y-1">
+       [ngClass]="isCollapsed ? 'px-2 pt-3' : 'px-3'">
+    <ul class="space-y-0.5">
       <li *ngFor="let item of navItems">
         <a [routerLink]="item.route"
-           routerLinkActive="bg-slate-800 text-white"
+           routerLinkActive="bg-blue-50 text-blue-700 nav-link-active"
            [routerLinkActiveOptions]="{ exact: item.route === '/' }"
            [title]="isCollapsed ? item.label : ''"
-           class="flex items-center px-3 py-2 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition-colors group"
-           [class.justify-center]="isCollapsed"
-           [class.space-x-3]="!isCollapsed">
+           class="nav-link relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+           [class.justify-center]="isCollapsed">
 
-          <i [class]="'fas ' + item.icon + ' w-5 text-center flex-shrink-0'"></i>
+          <app-icon [name]="item.icon" class="nav-icon text-[20px]"></app-icon>
 
           <span *ngIf="!isCollapsed" class="flex-1 truncate whitespace-nowrap">{{ item.label }}</span>
 
@@ -59,32 +71,38 @@
     </ul>
 
     <!-- Mobile Quick Actions (only on mobile, only when nav is open/expanded) -->
-    <div *ngIf="!isCollapsed" class="mt-6 pt-4 border-t border-slate-700 md:hidden">
+    <div *ngIf="!isCollapsed" class="mt-6 pt-4 border-t border-slate-100 md:hidden">
       <button (click)="onNavAction('quickTask')"
-              class="w-full flex items-center space-x-3 px-3 py-3 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors rounded-lg">
-        <i class="fas fa-plus w-5 text-center flex-shrink-0"></i>
+              type="button"
+              class="w-full flex items-center gap-3 px-3 py-3 text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+        <app-icon name="plus" class="text-[20px]"></app-icon>
         <span>Quick Task</span>
       </button>
     </div>
   </nav>
 
   <!-- User / Logout footer -->
-  <div class="border-t border-slate-700 p-3 flex-shrink-0">
+  <div class="border-t border-slate-100 p-2 flex-shrink-0">
     <button (click)="onNavAction('logout')"
+            type="button"
             title="Sign out"
-            class="w-full flex items-center rounded-lg px-2 py-2 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            class="w-full flex items-center rounded-xl px-2 py-2 hover:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             [class.justify-center]="isCollapsed"
             [class.gap-3]="!isCollapsed">
-      <i class="fas fa-right-from-bracket w-5 text-center flex-shrink-0 text-sm"></i>
+
+      <span class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">
+        {{ userInitials() }}
+      </span>
+
       <ng-container *ngIf="!isCollapsed">
         <div class="min-w-0 flex-1 text-left">
-          <p class="text-xs font-medium text-slate-200 truncate">
+          <p class="text-xs font-medium text-slate-900 truncate">
             {{ auth.currentUser()?.full_name || auth.currentUser()?.username || 'User' }}
           </p>
           <p class="text-[10px] text-slate-500">Sign out</p>
         </div>
+        <app-icon name="arrow-right-on-rectangle" class="text-[18px] text-slate-400"></app-icon>
       </ng-container>
     </button>
   </div>
 </aside>
-
