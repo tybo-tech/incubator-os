@@ -7,21 +7,18 @@
        [class.justify-between]="!isCollapsed"
        [class.justify-center]="isCollapsed">
 
-    <div *ngIf="!isCollapsed" class="flex items-center min-w-0 gap-3">
-      <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center flex-shrink-0 text-white shadow-sm shadow-blue-500/20">
-        <app-icon name="building-office" class="text-base"></app-icon>
-      </div>
-      <span class="text-lg font-semibold whitespace-nowrap text-slate-900">incubator-os</span>
+    <div *ngIf="!isCollapsed" class="flex items-center min-w-0">
+      <img src="logo-full.png" alt="Incubator OS" class="h-[22px] w-auto max-w-full" />
     </div>
 
-    <!-- Collapse / expand toggle (the brand tile becomes the expand control when collapsed) -->
+    <!-- Collapse / expand toggle (the mark becomes the expand control when collapsed) -->
     <button *ngIf="isCollapsed"
             (click)="toggleCollapse()"
             type="button"
             aria-label="Expand sidebar"
             title="Expand sidebar"
-            class="hidden md:flex w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg items-center justify-center flex-shrink-0 text-white shadow-sm shadow-blue-500/20 transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-      <app-icon name="chevron-double-right" class="text-sm"></app-icon>
+            class="hidden md:flex w-10 h-10 items-center justify-center flex-shrink-0 rounded-lg hover:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+      <img src="logo-mark.png" alt="" class="h-7 w-auto" />
     </button>
 
     <button *ngIf="!isCollapsed"
@@ -35,7 +32,7 @@
   </div>
 
   <!-- Search Bar (visible only when expanded, hidden on mobile) -->
-  <div *ngIf="!isCollapsed" class="hidden md:block px-4 pt-4 pb-3 flex-shrink-0">
+  <div *ngIf="!isCollapsed" class="hidden md:block px-3 pt-4 pb-3 flex-shrink-0">
     <div class="relative">
       <app-icon name="magnifying-glass"
                 class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></app-icon>
