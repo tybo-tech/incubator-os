@@ -246,6 +246,12 @@ export interface IWorkflowStage {
   label: string;
   color: string;
   type: 'entry' | 'validation' | 'review' | 'evaluation' | 'final';
+  /**
+   * Final-stage meaning. A success closes the application as approved, a
+   * failure closes it as declined, and neutral closes it without a decision.
+   * Only meaningful when type is 'final'.
+   */
+  outcome?: 'success' | 'failure' | 'neutral';
   /** Contextual instruction shown at the top of the stage panel. */
   instruction?: string;
   /**
@@ -271,6 +277,10 @@ export interface IWorkflowStage {
 export interface IWorkflow {
   id: string;
   name: string;
+  /** The program cycle this workflow belongs to (Phase 1). */
+  program_id?: number;
+  fiscal_calendar_id?: number;
+  financial_year_id?: number;
   stages: IWorkflowStage[];
 }
 

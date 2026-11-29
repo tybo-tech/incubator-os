@@ -190,6 +190,21 @@ import time for every row, so it cannot identify the intake year.
 Production run order: dry run, review, then `--apply` with a database backup in place.
 The apply script refuses to run while any row is in review.
 
+### Workflow binding
+
+After the migration and the application backfill, bind the grant workflow to its
+program cycle:
+
+```powershell
+podman exec incubator-os-container php /var/www/html/tools/bind-workflow.php
+podman exec incubator-os-container php /var/www/html/tools/bind-workflow.php --apply
+```
+
+That sets the workflow node's `program_id`, `fiscal_calendar_id` and
+`financial_year_id`, and adds `outcome` to the final stages (`approved = success`,
+`declined = failure`). It is idempotent and writes a JSON backup outside the web root.
+`--unbind` reverses it.
+
 ---
 
 ## 8. Known gaps to close before production

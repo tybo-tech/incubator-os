@@ -99,10 +99,11 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
 
 ### Phase 1 — Program-first grant funding
 
-- [ ] Workflow binding: `workflow.program_id` + `workflow.financial_year_id`; the
-      existing `grant-2026` workflow is bound to the 2026 cycle.
-- [ ] Stage outcome: add `outcome: 'success' | 'failure' | 'neutral'` to final stages;
-      set `approved = success`, `declined = failure`.
+- [x] Workflow binding: `workflow.program_id` + `workflow.financial_year_id`; the
+      existing `grant-2026` workflow (node 2019) is bound to program 24, calendar 1 and
+      FY 2026/2027 via `tools/bind-workflow.php` (dry by default, JSON backup saved).
+- [x] Stage outcome: `outcome` added to final stages; `approved = success`,
+      `declined = failure`. The TypeScript contract now carries the optional field.
 - [ ] New application form requires `program_id` + cycle; the API rejects an application
       without them.
 - [ ] Applications screen:

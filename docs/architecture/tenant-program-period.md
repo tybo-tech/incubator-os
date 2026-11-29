@@ -175,6 +175,12 @@ Two changes:
 Applications and stages remain configurable per program through the existing
 `workflow-settings` screen.
 
+**Implemented locally on 2026-11-29.** Workflow node 2019 (`grant-2026`) is bound to
+program 24, calendar 1 and financial year 8, and its final stages carry
+`approved = success` and `declined = failure`. The change is made by
+`api-incubator-os/tools/bind-workflow.php` (dry by default, JSON backup written outside
+the web root) and reversed with `--unbind`.
+
 ---
 
 ## 6. Roles and visibility
