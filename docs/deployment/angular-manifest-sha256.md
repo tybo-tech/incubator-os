@@ -1,5 +1,9 @@
 # Incubator OS - Sprint 010 Angular Deployment Manifest (SHA-256)
 
+> **Superseded 2026-11-01** by
+> [`angular-manifest-2026-11-01-visitors.md`](angular-manifest-2026-11-01-visitors.md),
+> which records the deployed Visitors build.
+>
 > **Regenerated 2026-09-24 for the Sprint-010 build.** This manifest describes the
 > production build produced at commit `1638086` (Sprint 010 Phase 6). It supersedes
 > the Sprint 007/008/009 manifest. The Google Calendar UI ships in this build.

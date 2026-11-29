@@ -336,6 +336,11 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'visitors',
+        loadComponent: () => import('./features/visitors/visitors-page.component').then(m => m.VisitorsPageComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'data',
         component: CompaniesComponent, // Placeholder for now
       },
