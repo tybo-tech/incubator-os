@@ -13,6 +13,7 @@ final class CompanyOverviewResponse
      * @param array<string,mixed> $company
      * @param array<int,array<string,mixed>> $directors
      * @param array<string,mixed>|null $profileCompleteness
+     * @param array{swot:int,gps:int,total:int} $legacyStrategy
      */
     public function __construct(
         public readonly array $company,
@@ -20,5 +21,6 @@ final class CompanyOverviewResponse
         public readonly ?FinancialSummary $financialSummary = null,
         public readonly ?OwnershipSummary $ownership = null,
         public readonly ?array $profileCompleteness = null,
+        public readonly array $legacyStrategy = ['swot' => 0, 'gps' => 0, 'total' => 0],
     ) {}
 }

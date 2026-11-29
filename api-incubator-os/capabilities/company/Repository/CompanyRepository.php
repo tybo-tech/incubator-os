@@ -34,8 +34,7 @@ final class CompanyRepository
     }
 
     public function getFinancialSummary(int $companyId): ?FinancialSummary
-    {
-        $stmt = $this->conn->prepare("
+    {        $stmt = $this->conn->prepare("
             SELECT
                 COALESCE(SUM(total_amount), 0) as total_revenue,
                 COUNT(DISTINCT financial_year_id) as fy_count,
@@ -91,6 +90,33 @@ final class CompanyRepository
             activeMonths: $activeMonths,
             capturedMonths: $capturedMonths,
         );
+    }
+
+    /**
+     * Legacy SWOT/GPS rows still live in `action_items`, which the Legacy tabs
+     * read. The normalized workspace is a separate store, so zeros there do
+     * not mean the company has no strategy data.
+     *
+     * @return array{swot:int,gps:int,total:int}
+     */
+    public function getLegacyStrategyCounts(int $companyId): array
+    {
+        $stmt = $this->conn->prepare(
+            'SELECT context_type, COUNT(*) AS n
+               FROM action_items
+              WHERE company_id = ?
+              GROUP BY context_type'
+        );
+        $stmt->execute([$companyId]);
+
+        $counts = ['swot' => 0, 'gps' => 0, 'total' => 0];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $n = (int) $row['n'];
+            $counts[$row['context_type'] === 'gps' ? 'gps' : 'swot'] = $n;
+            $counts['total'] += $n;
+        }
+
+        return $counts;
     }
 
     /**

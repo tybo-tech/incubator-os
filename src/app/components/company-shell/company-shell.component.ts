@@ -1,7 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterOutlet, NavigationEnd } from '@angular/router';
 import { CompanyService } from '../../../services/company.service';
+import { CategoryService, CompanyMembership } from '../../../services/category.service';
 import { ContextService } from '../../../services/context.service';
 import { ICompany } from '../../../models/simple.schema';
 import { filter } from 'rxjs/operators';
@@ -38,6 +39,28 @@ import { AppIconComponent } from '../../shared/components/app-icon/app-icon';
                   <p class="text-sm text-gray-500">
                     {{ company?.registration_no || (companyId ? 'ID: ' + companyId : 'Company Management') }}
                   </p>
+
+                  <!-- Program memberships -->
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span
+                      *ngFor="let membership of visibleMemberships()"
+                      [class]="membershipPillClass(membership)"
+                      [title]="membershipTitle(membership)">
+                      <span class="w-1.5 h-1.5 rounded-full mr-1" [class]="membershipDotClass(membership)"></span>
+                      {{ membership.program_name || 'Program ' + membership.program_id }}
+                    </span>
+                    <span *ngIf="memberships().length === 0" class="text-[11px] text-gray-400">
+                      No program membership
+                    </span>
+                    <span
+                      *ngIf="memberships().length > visibleMemberships().length"
+                      class="text-[11px] text-gray-400">
+                      +{{ memberships().length - visibleMemberships().length }} more
+                    </span>
+                    <span class="text-[11px] text-gray-500 ml-1">
+                      Scope: {{ scopeLabel() }}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -58,6 +81,11 @@ import { AppIconComponent } from '../../shared/components/app-icon/app-icon';
                 <span class="hidden sm:inline">Actions</span>
               </button>
             </div>
+          </div>
+
+          <!-- Mobile scope line -->
+          <div class="sm:hidden pb-2 text-xs text-gray-500 truncate">
+            {{ scopeLabel() }}
           </div>
 
           <!-- Company Navigation Tabs -->
@@ -86,6 +114,41 @@ export class CompanyShellComponent implements OnInit {
   companyName = 'Company Management';
   companyInitial = 'C';
   currentUrl = '';
+
+  /** Program memberships, active first, with their cycle. */
+  memberships = signal<CompanyMembership[]>([]);
+
+  visibleMemberships = computed<CompanyMembership[]>(() => {
+    const all = this.memberships();
+    const active = all.filter((membership) => membership.status === 'active');
+    return (active.length ? active : all).slice(0, 3);
+  });
+
+  primaryMembership = computed<CompanyMembership | null>(
+    () => this.visibleMemberships()[0] ?? null,
+  );
+
+  /** "Client · Program · FY 2026/27 · Q1" for the current program scope. */
+  scopeLabel = computed<string>(() => {
+    const membership = this.primaryMembership();
+    if (!membership) {
+      return 'No program membership yet';
+    }
+
+    const parts = [membership.client_name, membership.program_name].filter(Boolean) as string[];
+
+    if (membership.fy_start_year && membership.fy_end_year) {
+      parts.push(`FY ${membership.fy_start_year}/${String(membership.fy_end_year).slice(-2)}`);
+    } else if (membership.financial_year_name) {
+      parts.push(membership.financial_year_name);
+    }
+
+    if (membership.quarter) {
+      parts.push(`Q${membership.quarter}`);
+    }
+
+    return parts.join(' · ');
+  });
 
   // Query parameters to persist throughout navigation
   clientId: number | null = null;
@@ -180,6 +243,7 @@ export class CompanyShellComponent implements OnInit {
     private router: Router,
     private route: ActivatedRoute,
     private companyService: CompanyService,
+    private categoryService: CategoryService,
     private contextService: ContextService
   ) {}
 
@@ -234,6 +298,8 @@ export class CompanyShellComponent implements OnInit {
       return;
     }
 
+    this.loadMemberships(companyIdNumber);
+
     this.companyService.getCompanyById(companyIdNumber).subscribe({
       next: (company) => {
         this.company = company;
@@ -246,6 +312,49 @@ export class CompanyShellComponent implements OnInit {
         this.companyInitial = this.companyName.charAt(0);
       }
     });
+  }
+
+  private loadMemberships(companyId: number): void {
+    this.categoryService.getCompanyMemberships(companyId).subscribe({
+      next: (memberships) => this.memberships.set(memberships ?? []),
+      error: () => this.memberships.set([]),
+    });
+  }
+
+  membershipPillClass(membership: CompanyMembership): string {
+    const base = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ';
+    switch (membership.status) {
+      case 'active': return base + 'bg-green-50 text-green-700 border-green-200';
+      case 'completed': return base + 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'applied': return base + 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'declined': return base + 'bg-red-50 text-red-700 border-red-200';
+      default: return base + 'bg-gray-50 text-gray-600 border-gray-200';
+    }
+  }
+
+  membershipDotClass(membership: CompanyMembership): string {
+    switch (membership.status) {
+      case 'active': return 'bg-green-500';
+      case 'completed': return 'bg-blue-500';
+      case 'applied': return 'bg-amber-500';
+      case 'declined': return 'bg-red-500';
+      default: return 'bg-gray-400';
+    }
+  }
+
+  membershipTitle(membership: CompanyMembership): string {
+    const parts = [
+      membership.program_name,
+      membership.client_name,
+      membership.cohort_name,
+      membership.status,
+    ].filter(Boolean) as string[];
+
+    if (membership.joined_at) {
+      parts.push('joined ' + new Date(membership.joined_at).toLocaleDateString());
+    }
+
+    return parts.join(' · ');
   }
 
   navigateBack(): void {

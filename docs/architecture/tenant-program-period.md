@@ -258,7 +258,13 @@ occupants*, not the platform tenant. In the new system they are **occupants** or
   Sessions), Front Desk (Visitors), Admin.
 - **Company workspace** becomes: shared header + tabs grouped as
   *Diagnose · Plan · Execute · Measure*, each filtered by the scope bar. Legacy tabs
-  are removed from navigation (code kept, per project rules).
+  are removed from navigation (code kept, per project rules). **Implemented locally on
+  2026-11-29:** the header shows program membership pills (active first, cohort and
+  status in the tooltip) and a `Client · Program · FY · Q` scope label sourced from
+  `categories_item`. The overview is split into **Shared identity** (metrics, profile,
+  compliance, directors) and **Program work** (the normalized strategy cards). When the
+  normalized workspace is empty, the cards are replaced by a banner that reports how
+  many legacy SWOT/GPS rows exist and links to the Legacy tabs — no misleading zeros.
 - **Applications** always open inside a program cycle: "Grant Funding 2026 · FY 2026/27 ·
   Q1 · Applied (96)". No orphan pool. **Implemented locally on 2026-11-29:** the header
   selector is fed by `api/grant-applications/queries/list-scopes.php`, and the outcome

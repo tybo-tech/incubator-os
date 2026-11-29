@@ -30,6 +30,7 @@ final class GetOverview
             financialSummary: $financialSummary,
             ownership: OwnershipSummary::fromDirectors($directors),
             profileCompleteness: $this->profileCompleteness($company),
+            legacyStrategy: $this->companyRepo->getLegacyStrategyCounts($companyId),
         );
     }
 

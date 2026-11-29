@@ -136,10 +136,17 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
 
 ### Phase 2 — Company profile context (start, finish in 019)
 
-- [ ] Company header: program membership pills + current scope label.
-- [ ] Split the profile visually into **Shared identity** and **Program work**.
-- [ ] Read-only: the normalized workspace already returns 0 for companies with legacy
-      data; add a banner explaining the gap instead of showing misleading zeros.
+- [x] Company header: program membership pills + current scope label. `get-company-
+      participation.php` now returns the cycle (calendar, year, quarter); the shell shows
+      active memberships (then the most recent), with cohort/status in the tooltip and
+      `Client · Program · FY · Q` as the scope label.
+- [x] Split the profile visually into **Shared identity** and **Program work**. The
+      overview now shows shared identity (metrics, profile, compliance, directors) first,
+      then a program-work section with its scope and membership.
+- [x] Normalized workspace gap: `get-overview.php` returns `legacyStrategy` counts from
+      `action_items`. When the normalized totals are zero, the cards are replaced by an
+      amber banner ("legacy data not migrated", with links to the Legacy tabs) or a
+      neutral "no strategy data yet" state, instead of misleading zeros.
 
 ---
 

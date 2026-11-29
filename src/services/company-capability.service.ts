@@ -10,6 +10,11 @@ export interface CompanyOverviewResponse {
   ownership?: OwnershipSummary;
   /** The same projection the Profile tab uses, so the two never disagree. */
   profileCompleteness?: ProfileCompleteness;
+  /**
+   * Legacy SWOT/GPS rows that still live in the legacy workspace. A zero in
+   * the normalized cards means "not migrated", not "no data", when this is > 0.
+   */
+  legacyStrategy?: { swot: number; gps: number; total: number };
 }
 
 /** One profile gap or satisfied component, with the section a "Fix" should focus. */

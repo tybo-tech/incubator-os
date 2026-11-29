@@ -17,6 +17,41 @@ import { AchievementsService } from '../services/achievements.service';
       <span class="text-xs text-gray-500">Company {{ companyId }}</span>
     </div>
     @if (loading()) { <div class="text-xs text-gray-400">Loading…</div> }
+    @else if (normalizedTotal() === 0) {
+      <div class="rounded-lg border px-4 py-3"
+           [class]="legacyTotal() > 0 ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-200'">
+        <p class="text-sm font-semibold"
+           [class]="legacyTotal() > 0 ? 'text-amber-900' : 'text-gray-700'">
+          {{ legacyTotal() > 0
+            ? 'Legacy strategy data is not in the normalized workspace yet'
+            : 'No strategy data captured yet' }}
+        </p>
+        <p class="text-xs mt-1"
+           [class]="legacyTotal() > 0 ? 'text-amber-800' : 'text-gray-500'">
+          @if (legacyTotal() > 0) {
+            This company has {{ legacyData()?.swot }} SWOT findings and
+            {{ legacyData()?.gps }} targets in the legacy tabs. Showing zeros here
+            would be misleading, so the normalized cards are hidden until the
+            migration runs.
+          } @else {
+            Nothing has been captured in the normalized workspace for this company.
+          }
+        </p>
+        <div class="flex flex-wrap gap-2 mt-3 text-xs">
+          @if (legacyTotal() > 0) {
+            <a [routerLink]="['/company', companyId, 'swot']"
+               class="px-3 py-1.5 rounded bg-amber-600 text-white">Open SWOT (Legacy)</a>
+            <a [routerLink]="['/company', companyId, 'gps-targets']"
+               class="px-3 py-1.5 rounded border border-amber-300 bg-white text-amber-800">Open GPS (Legacy)</a>
+          } @else {
+            <a [routerLink]="['/company', companyId, 'swot-v2']"
+               class="px-3 py-1.5 rounded bg-blue-600 text-white">Start SWOT</a>
+            <a [routerLink]="['/company', companyId, 'gps-targets-v2']"
+               class="px-3 py-1.5 rounded border bg-white">Start Targets</a>
+          }
+        </div>
+      </div>
+    }
     @else {
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
         <a [routerLink]="['/company', companyId, 'swot-v2']" class="border rounded-lg p-3 hover:border-blue-500 transition-colors">
@@ -57,6 +92,16 @@ import { AchievementsService } from '../services/achievements.service';
 export class DashboardNormalizedCardsComponent {
   @Input() companyId!: number;
 
+  private legacySignal = signal<{ swot: number; gps: number; total: number } | null>(null);
+
+  /** Legacy SWOT/GPS counts from `action_items`, passed by the overview. */
+  @Input() set legacy(value: { swot: number; gps: number; total: number } | null | undefined) {
+    this.legacySignal.set(value ?? null);
+  }
+
+  legacyData = this.legacySignal.asReadonly();
+  legacyTotal = computed(() => this.legacySignal()?.total ?? 0);
+
   private gps = inject(GpsService);
   private swot = inject(SwotService);
   private results = inject(AchievementsService);
@@ -74,6 +119,9 @@ export class DashboardNormalizedCardsComponent {
   swotTotal = signal(0);
   swotByCategory = signal<Record<string, number>>({ strength:0, weakness:0, opportunity:0, threat:0 });
   avgProgress = signal(0);
+
+  /** Anything at all in the normalized workspace? */
+  normalizedTotal = computed(() => this.swotTotal() + this.gpsTotal() + this.resultsTotal());
 
   swotBreakdown = computed(() => {
     const m = this.swotByCategory();

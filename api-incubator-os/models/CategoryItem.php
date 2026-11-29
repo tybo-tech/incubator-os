@@ -329,13 +329,19 @@ final class CategoryItem
         $sql = "SELECT ci.*,
                        cli.name as client_name,
                        prog.name as program_name,
-                       coh.name as cohort_name
+                       coh.name as cohort_name,
+                       fy.name as financial_year_name,
+                       fy.fy_start_year,
+                       fy.fy_end_year,
+                       fc.label_format
                 FROM categories_item ci
                 LEFT JOIN categories cli ON cli.id = ci.client_id
                 LEFT JOIN categories prog ON prog.id = ci.program_id
                 LEFT JOIN categories coh ON coh.id = ci.cohort_id
+                LEFT JOIN financial_years fy ON fy.id = ci.financial_year_id
+                LEFT JOIN fiscal_calendars fc ON fc.id = ci.fiscal_calendar_id
                 WHERE ci.company_id = ?
-                ORDER BY ci.joined_at DESC";
+                ORDER BY (ci.status = 'active') DESC, ci.joined_at DESC";
 
         $stmt = $this->conn->prepare($sql);
         $stmt->execute([$companyId]);
@@ -484,6 +490,13 @@ final class CategoryItem
             'client_name' => $row['client_name'] ?? null,
             'program_name' => $row['program_name'] ?? null,
             'cohort_name' => $row['cohort_name'] ?? null,
+            // Program cycle (Sprint 018)
+            'fiscal_calendar_id' => isset($row['fiscal_calendar_id']) ? (int)$row['fiscal_calendar_id'] : null,
+            'financial_year_id' => isset($row['financial_year_id']) ? (int)$row['financial_year_id'] : null,
+            'financial_year_name' => $row['financial_year_name'] ?? null,
+            'fy_start_year' => isset($row['fy_start_year']) ? (int)$row['fy_start_year'] : null,
+            'fy_end_year' => isset($row['fy_end_year']) ? (int)$row['fy_end_year'] : null,
+            'quarter' => isset($row['quarter']) ? (int)$row['quarter'] : null,
         ];
     }
 

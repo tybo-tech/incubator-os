@@ -4,6 +4,25 @@ import { Observable } from 'rxjs';
 import { Constants } from './service';
 import { ICategory, ICompany } from '../models/simple.schema';
 
+/** A company's membership in one program cycle (one row per program). */
+export interface CompanyMembership {
+  id: number;
+  program_id: number;
+  program_name: string | null;
+  client_name: string | null;
+  cohort_id: number | null;
+  cohort_name: string | null;
+  status: 'applied' | 'active' | 'completed' | 'withdrawn' | 'declined';
+  joined_at: string | null;
+  left_at: string | null;
+  fiscal_calendar_id: number | null;
+  financial_year_id: number | null;
+  financial_year_name: string | null;
+  fy_start_year: number | null;
+  fy_end_year: number | null;
+  quarter: number | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CategoryService {
   private apiUrl = `${Constants.ApiBase}/api-nodes/category`;
@@ -107,6 +126,13 @@ export class CategoryService {
 
   listCohortsForCompany(companyId: number): Observable<ICategory[]> {
     return this.http.get<ICategory[]>(`${this.apiUrl}/list-cohorts-for-company.php?company_id=${companyId}`);
+  }
+
+  /** Program memberships with cohort, status and cycle. */
+  getCompanyMemberships(companyId: number): Observable<CompanyMembership[]> {
+    return this.http.get<CompanyMembership[]>(
+      `${this.apiUrl}/get-company-participation.php?company_id=${companyId}`
+    );
   }
 
   // Helper Operations
