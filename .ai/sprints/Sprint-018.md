@@ -57,6 +57,10 @@ Rehearsed on the local Docker database on 2026-11-29; pre-migration dump at
       (Grant Funding 2026), calendar 1, financial year 8 (FY 2026/27), Q1; zero left
       without a program. One approved application (#2237) has no company record and is
       flagged for review rather than guessed.
+- [x] Resolve approved application #2237 (no company): added
+      `tools/promote-approved-application.php` (links by registration or exact name
+      before creating anything). Company #900212 created and membership #1603 activated
+      in program 24, cohort 25.
 - [ ] Recompute every stored `quarter` from `period_date` using the configured calendar.
 - [x] Store the dry-run report under `docs/deployment/sprint-018-backfill-dry-run.md`
       (0 needs review, 0 real duplicates after ignoring "Nil" registrations).

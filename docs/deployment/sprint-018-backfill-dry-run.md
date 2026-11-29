@@ -5,9 +5,10 @@ Mode: **read-only**. No rows were written.
 
 > Applied afterwards on 2026-11-29: 342 of 342 applications stamped with
 > program 24 (Grant Funding 2026), calendar 1 (March–February), financial year 8
-> (FY 2026/27) and Q1. Zero applications left without a program. One approved
-> application (#2237, Zandi urban Warehouse) still has no company record; it is
-> flagged, not guessed. See `sprint-018-migration-and-deploy.md`.
+> (FY 2026/27) and Q1. Zero applications left without a program. The one approved
+> application without a company (#2237, Zandi urban Warehouse) was resolved the
+> same day: company #900212 created from its identity fields and membership #1603
+> activated in program 24, cohort 25. See `sprint-018-migration-and-deploy.md`.
 
 ## Summary
 

@@ -182,7 +182,7 @@ Result on the local database:
 | Calendar | 1, March–February |
 | Financial year | 8, FY 2026/27 |
 | Quarter | Q1 (all first events fall between 19 April and 31 May 2026) |
-| Approved-like without a company | 1 (application #2237, Zandi urban Warehouse) |
+| Approved-like without a company | 1 initially, resolved the same day (application #2237 → company #900212, membership #1603) |
 
 The intake date comes from the earliest `status_history` event. `created_at` is the
 import time for every row, so it cannot identify the intake year.
@@ -201,8 +201,10 @@ The apply script refuses to run while any row is in review.
   Decide whether saving a calendar should generate its year rows.
 - The application backfill is a reproducible tool, not part of migration 30. It has run
   locally; the quarter recompute for financial records is still outstanding.
-- Application #2237 (Zandi urban Warehouse) is approved but has no company record. It
-  needs a decision: create the company, or link it to an existing registration.
+- Application #2237 was resolved locally with
+  `tools/promote-approved-application.php` (company #900212, membership #1603). The
+  same tool handles any future approved application that has no company or membership;
+  it links by registration or exact name before creating anything.
 - The seeded dev accounts are local only.
 
 ---
